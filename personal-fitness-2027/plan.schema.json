@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Personal Fitness 2027 reusable workout plan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "planId", "plan"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "planId": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[^<>]+$" },
+    "plan": { "$ref": "#/$defs/plan" }
+  },
+  "$defs": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[^<>]+$" },
+    "note": { "type": ["string", "null"], "maxLength": 500, "pattern": "^[^<>]*$" },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "repeat", "end", "sessions"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "description": { "$ref": "#/$defs/note" },
+        "repeat": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "end": { "type": ["string", "null"], "format": "date" },
+        "sessions": { "type": "array", "maxItems": 7, "items": { "$ref": "#/$defs/session" } }
+      }
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "day", "location", "kind", "minutes", "items"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "day": { "type": "integer", "minimum": 0, "maximum": 6 },
+        "location": { "$ref": "#/$defs/name" },
+        "kind": { "enum": ["Strength", "Recovery"] },
+        "minutes": { "type": "integer", "minimum": 1, "maximum": 240 },
+        "items": { "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/item" } }
+      }
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exerciseId", "min", "max", "sets", "load", "rest", "rir", "warm", "mode"],
+      "properties": {
+        "exerciseId": { "type": "string", "description": "Must match locally installed exercise ID." },
+        "min": { "type": "integer", "minimum": 1, "maximum": 50000 },
+        "max": { "type": "integer", "minimum": 1, "maximum": 50000 },
+        "sets": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "load": { "type": "number", "minimum": 0, "maximum": 500 },
+        "rest": { "type": "integer", "minimum": 0, "maximum": 900 },
+        "rir": { "type": "integer", "minimum": 0, "maximum": 10 },
+        "warm": { "type": "boolean" },
+        "mode": { "enum": ["Double", "Reps", "Resistance", "Sets", "Duration", "Manual"] },
+        "notes": { "$ref": "#/$defs/note" }
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "planId": "fictional",
+  "plan": {
+    "name": "Trail sample",
+    "description": "Sample only",
+    "repeat": 1,
+    "end": null,
+    "sessions": [
+      {
+        "day": 2,
+        "name": "Midweek",
+        "kind": "Recovery",
+        "minutes": 20,
+        "location": "Park",
+        "items": [
+          {
+            "exerciseId": "walk",
+            "min": 600,
+            "max": 900,
+            "warm": false,
+            "sets": 1,
+            "rest": 60,
+            "rir": 4,
+            "load": 0,
+            "notes": "",
+            "mode": "Duration"
+          }
+        ]
+      }
+    ]
+  }
+}
