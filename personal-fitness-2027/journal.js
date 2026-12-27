@@ -14,8 +14,11 @@ import {
   today,
   totals,
 } from './core.js'
-import { dayLog, water, meter, intake } from './nutrition.js'
+import { dayLog, waterTotal, waterActions, energySummary, intake } from './nutrition.js'
 import {
+  heading,
+  icon,
+  group,
   routes,
   h,
   btn,
@@ -155,6 +158,28 @@ function habits(d, all = false) {
     .filter(({ x }) => all || (!x.archived && x.schedule.includes(weekday(d))))
     .map(({ x, count, total }) => {
       let l = D.habitLogs.find((v) => v.habitId === x.id && v.localDate === d)
+      if (!all)
+        return btn(
+          (l?.status === 'Done' ? icon('check') : '<i></i>') +
+            '<span>' +
+            h(x.name) +
+            small((l?.status || 'Not logged') + ' · ' + count + '/' + total + ' this week') +
+            '</span>',
+          () => {
+            check(d <= today(), 'Choose today or earlier')
+            return commit(
+              () =>
+                put('habitLogs', {
+                  id: l?.id,
+                  localDate: d,
+                  habitId: x.id,
+                  status: l?.status === 'Done' ? 'Not logged' : 'Done',
+                }),
+              'Habit updated',
+            )
+          },
+          'habit',
+        )
       return link(
         'check',
         x.name,
@@ -263,41 +288,141 @@ function photos() {
       .join('')
   )
 }
+function spark(ds) {
+  let nums = ds.filter((x) => x != null)
+  if (nums.length < 3) return ''
+  let min = Math.min(...nums),
+    diff = Math.max(...nums) - min
+  return (
+    '<svg class="spark" aria-hidden="true" viewBox="0 0 130 34">' +
+    ds
+      .map((x, i) =>
+        x == null
+          ? ''
+          : '<rect x="' +
+            (i * 19 + 1) +
+            '" y="' +
+            (25 - ((x - min) / (diff || 1)) * 23) +
+            '" width="12" height="' +
+            (9 + ((x - min) / (diff || 1)) * 23) +
+            '" rx="4"/>',
+      )
+      .join('') +
+    '</svg>'
+  )
+}
+function health(d) {
+  const g = goal(d),
+    dates = range(add(d, -6), d)
+  const values = [
+    ['Water', 'drop', waterTotal, 'mL', g.water, 'Water'],
+    ['Sleep', 'moon', (x) => last(on('sleepLogs', x))?.hours, 'h', g.sleepHours, 'Recovery'],
+    ['Steps', 'run', (x) => dayLog(x).steps, 'steps', g.steps, 'Recovery'],
+    ['Activity', 'pulse', (x) => dayLog(x).minutes, 'min', null, 'Recovery'],
+    [
+      'Weight',
+      'scale',
+      (x) => last(on('measurements', x).filter((m) => m.weight != null))?.weight,
+      'kg',
+      profile().target,
+      'Measurements',
+    ],
+    ['Energy', 'heart', (x) => dayLog(x).energy, '/ 5', null, 'Recovery'],
+  ]
+  return (
+    '<div class="vitals">' +
+    values
+      .map(([label, k, read, unit, target, path]) => {
+        let arr = dates.map(read),
+          value = arr.at(-1),
+          previous = arr
+            .slice(0, -1)
+            .filter((v) => v != null)
+            .at(-1)
+        if (label === 'Water' && profile().units === 'L') {
+          unit = 'L'
+          target /= 1000
+          if (value != null) value /= 1000
+        }
+        return btn(
+          '<span>' +
+            icon(k) +
+            label +
+            '</span><div><strong>' +
+            fmt(value, 2) +
+            '</strong> ' +
+            unit +
+            '</div>' +
+            small(
+              target
+                ? 'Goal ' + fmt(target, 2) + ' ' + unit
+                : previous != null
+                  ? 'Previous ' + fmt(previous) + ' ' + unit
+                  : value == null
+                    ? 'No entry'
+                    : 'Logged today',
+            ) +
+            spark(arr),
+          open(path),
+          'vital',
+        )
+      })
+      .join('') +
+    '</div>'
+  )
+}
 function dashboard() {
-  let d = state.day,
-    g = goal(d),
-    v = dayLog(d),
-    l = last(on('sleepLogs', d))
+  const d = state.day,
+    lastWeek = range(add(d, -6), d)
+  const completed = D.workouts.filter(
+    (w) => w.status === 'finished' && lastWeek.includes(w.localDate),
+  ).length
+  const foodDays = lastWeek.filter((x) => intake(x).length).length
+  const highlight =
+    completed || foodDays
+      ? completed +
+        (completed === 1 ? ' workout finished and ' : ' workouts finished and ') +
+        foodDays +
+        (foodDays === 1 ? ' day' : ' days') +
+        ' with food entries in the seven days ending ' +
+        d +
+        '.'
+      : 'Log your first workout or meal to see a weekly highlight.'
   return (
     week(d) +
     (d !== today()
-      ? btn(d + ' · Return to today', () => {
-          state.day = today()
-          render()
-        })
+      ? btn(
+          'Return to today',
+          () => {
+            state.day = today()
+            render()
+          },
+          'textButton',
+        )
       : '') +
     upcoming(d) +
-    meter('Nutrition', 'Nutrition', totals(intake(d)).kcal, g.kcal, 'kcal', () =>
-      go('Nutrition', null, true),
-    ) +
-    water(d) +
-    link(
-      'moon',
-      'Sleep & recovery',
-      fmt(l?.hours) + ' / ' + g.sleepHours + ' h · Energy ' + fmt(v.energy) + '/5',
-      open('Recovery'),
-    ) +
+    energySummary(d, true) +
+    '<details class="section" open><summary>Health overview</summary>' +
+    health(d) +
+    small('Quick water · mL') +
+    waterActions(d) +
     row(
       btn('Log sleep', () => sleep()),
       btn('Check in', () => recovery(d)),
     ) +
-    row(title('Habits'), btn('Manage', open('Habits'))) +
-    (habits(d) || small('No habits scheduled.')) +
-    link('Coach', 'Local coach', routes.readiness(), () => go('Coach', null, true))
+    '</details>' +
+    heading('Habits', btn('Manage', open('Habits'), 'textButton')) +
+    (habits(d) || btn(icon('plus') + 'Create a habit', () => habit(), 'secondary')) +
+    heading('Highlights') +
+    group(
+      link('Progress', 'Your last 7 days', highlight, open('Weekly review')),
+      link('Coach', 'Local coach', routes.readiness(), () => go('Coach', null, true)),
+    )
   )
 }
 Object.assign(routes, {
   Today: dashboard,
+  checkIn: recovery,
   Photos: photos,
   Habits: () => week(state.day) + btn('+ Add habit', () => habit()) + habits(state.day, true),
   Recovery: () =>

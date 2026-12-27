@@ -1,5 +1,5 @@
 const prefix = 'fitness-' + self.registration.scope + '-',
-  cacheName = prefix + 'v1.0.0-rc1'
+  cacheName = prefix + 'v1.1.0-rc2'
 const files = [
   './',
   'index.html',
@@ -21,8 +21,7 @@ const files = [
   'manifest.webmanifest',
   'icons/192.png',
   'icons/512.png',
-  'run.webp',
-  'hills.webp',
+  'trail.webp',
 ]
 self.addEventListener('install', (e) =>
   e.waitUntil(

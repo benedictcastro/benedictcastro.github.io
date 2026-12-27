@@ -17,6 +17,12 @@ import {
 } from './core.js'
 import { ex, finished } from './training.js'
 import {
+  icon,
+  group,
+  heading,
+  dateStepper,
+  dateLabel,
+  searchable,
   routes,
   btn,
   link,
@@ -42,10 +48,12 @@ import {
 import { stats, periods, strength } from './analytics.js'
 import { habitStats } from './journal.js'
 import { intake, waterTotal, dayLog } from './nutrition.js'
-let metric = 'Weight kg',
+let span = 7,
+  selected = null,
+  metric = 'Weight kg',
   end = today()
 function chart() {
-  let ds = range(add(end, -6), end)
+  let ds = range(add(end, 1 - span), end)
   const metrics = {
     'Weight kg': (d) => last(on('measurements', d).filter((x) => x.weight != null))?.weight,
     '7-day kg': (d) => trend(d).value,
@@ -67,64 +75,165 @@ function chart() {
   for (let g of strength(finished()))
     metrics[ex(g.id).name + ' · ' + g.load + 'kg / ' + g.unit] = (d) => g.best[d]
   if (!metrics[metric]) metric = 'Weight kg'
-  let vs = ds.map(metrics[metric]),
-    valid = vs.filter((v) => v != null),
-    max = Math.max(1, ...valid)
-  return card(
-    btn(h(metric) + ' ⌄', () =>
-      sheet(
-        'Choose metric',
-        Object.keys(metrics)
-          .map((k) =>
-            btn(h(k), () => {
-              metric = k
-              render()
-            }),
-          )
-          .join(''),
-      ),
-    ) +
-      (valid.length
-        ? ds
-            .map((d, i) =>
-              btn(
-                '<span>' +
-                  row('<span>' + d.slice(5) + '</span>', '<strong>' + fmt(vs[i], 2) + '</strong>') +
-                  '<div class="track"><div style="width:' +
-                  ((vs[i] / max) * 100 || 0) +
-                  '%"></div></div></span>',
-                () => {
-                  state.day = d
-                  go('Today', null, true)
-                },
-                'link',
-              ),
-            )
-            .join('')
-        : small('No entries in this window.')) +
-      small(
-        'Mean ' +
-          fmt(mean(valid)) +
-          ' · ' +
-          valid.length +
-          '/7 days. Trailing weight needs 3 distinct days. Tap a day to inspect.',
-      ) +
-      row(
-        btn('Earlier', () => {
-          end = add(end, -7)
-          render()
-        }),
-        btn(end, () =>
-          edit('Chart ending', { d: date(end, true) }, {}, (v) => {
-            end = v.d
+  const values = ds.map(metrics[metric]),
+    valid = values.filter((x) => x != null),
+    peak = Math.max(...valid, 1)
+  const inspect = selected != null && ds.includes(selected) ? selected : null
+  const data = inspect ? values[ds.indexOf(inspect)] : mean(valid)
+  function choose() {
+    sheet(
+      'Select metric',
+      searchable(Object.keys(metrics), (k) =>
+        btn(
+          h(k),
+          () => {
+            selected = null
+            metric = k
             render()
-          }),
+          },
+          metric === k ? 'soft' : '',
         ),
-        btn('Later', () => {
-          end = add(end, 7) > today() ? today() : add(end, 7)
-          render()
-        }),
       ),
+    )
+  }
+  const chunk = Math.ceil(ds.length / 7),
+    blocks = Array.from({ length: Math.ceil(ds.length / chunk) }, (_, i) =>
+      ds.slice(i * chunk, (i + 1) * chunk),
+    )
+  const lineMetric = ['Weight kg', '7-day kg', 'Waist cm'].includes(metric)
+  const averages = blocks.map((dates, i) =>
+    mean(values.slice(i * chunk, (i + 1) * chunk).filter((x) => x != null)),
+  )
+  const low = Math.min(...valid),
+    high = Math.max(...valid),
+    spread = Math.max(2, high - low)
+  const y = (v) => 60 - ((v - (low + high) / 2) / spread) * 94
+  const line =
+    lineMetric && valid.length
+      ? '<svg aria-hidden="true" class="trendLine" viewBox="0 0 350 120" preserveAspectRatio="none">' +
+        averages
+          .map((v, i) => {
+            if (v == null) return ''
+            const x = 25 + 50 * i
+            return (
+              (i && averages[i - 1] != null
+                ? '<line x1="' +
+                  (x - 50) +
+                  '" x2="' +
+                  x +
+                  '" y1="' +
+                  y(averages[i - 1]) +
+                  '" y2="' +
+                  y(v) +
+                  '"/>'
+                : '') +
+              '<circle cx="' +
+              x +
+              '" cy="' +
+              y(v) +
+              '" r="5"/>'
+            )
+          })
+          .join('') +
+        '</svg>'
+      : ''
+  const bars = blocks
+    .map((dates, i) => {
+      const points = values.slice(i * chunk, (i + 1) * chunk).filter((x) => x != null),
+        v = mean(points)
+      return btn(
+        '<b>' +
+          fmt(v) +
+          '</b><i><u style="height:' +
+          (v == null ? 0 : Math.max(2, (v / peak) * 100)) +
+          '%"></u></i>' +
+          small(span === 7 ? dateLabel(dates[0], { weekday: 'short' }) : dates[0].slice(5)),
+        () => {
+          if (dates.length === 1) {
+            selected = dates[0]
+            render()
+          } else
+            sheet(
+              'Daily values',
+              dates
+                .map((day) =>
+                  link('Progress', day, fmt(values[ds.indexOf(day)], 2), () => {
+                    selected = day
+                    render()
+                  }),
+                )
+                .join(''),
+            )
+        },
+        'chartBar ' + (dates.includes(inspect) ? 'picked' : ''),
+        dates[0] + ' · ' + fmt(v, 2),
+      )
+    })
+    .join('')
+  return (
+    '<section class="card chart">' +
+    btn(h(metric) + icon('down'), choose, 'cardHead') +
+    '<div class="segments">' +
+    [7, 28, 84]
+      .map((n) =>
+        btn(
+          n === 7 ? 'Week' : n === 28 ? '4 weeks' : '12 weeks',
+          () => {
+            span = n
+            selected = null
+            render()
+          },
+          span === n ? 'selected' : '',
+        ),
+      )
+      .join('') +
+    '</div>' +
+    dateStepper(
+      end,
+      (d) => {
+        end = d > today() ? today() : d
+        selected = null
+        render()
+      },
+      span,
+      dateLabel(ds[0], { month: 'short', day: 'numeric' }) +
+        ' – ' +
+        dateLabel(end, { month: 'short', day: 'numeric' }),
+    ) +
+    '<div class="spread"><div>' +
+    small(inspect || 'Daily average') +
+    '<strong class="big">' +
+    fmt(data, 2) +
+    '</strong></div>' +
+    small(valid.length + ' of ' + span + ' days logged') +
+    '</div>' +
+    (valid.length
+      ? '<div class="plot ' +
+        (line ? 'continuous' : '') +
+        '">' +
+        line +
+        bars +
+        '</div>' +
+        small(
+          span === 7
+            ? 'Select a day for details.'
+            : 'Each value averages ' + chunk + ' days. Tap to inspect entries.',
+        ) +
+        (inspect
+          ? btn(
+              'Open day',
+              () => {
+                state.day = inspect
+                go('Today', null, true)
+              },
+              'soft',
+            )
+          : '')
+      : small('No entries yet. Log this metric or change the date range.')) +
+    (metric === '7-day kg'
+      ? small('A rolling average needs three separate weigh-in days within seven dates.')
+      : '') +
+    '</section>'
   )
 }
 function trial(x = {}) {
@@ -230,25 +339,26 @@ function assessment(month) {
 Object.assign(routes, {
   Progress: () =>
     chart() +
-    [
-      'Measurements',
-      'Photos',
-      'Records',
-      'Recovery',
-      'Experiments',
-      'Compare plans',
-      'Weekly review',
-      'Monthly report',
-    ]
-      .map((t, i) =>
+    heading('Explore') +
+    group(
+      ...[
+        'Measurements',
+        'Photos',
+        'Records',
+        'Recovery',
+        'Experiments',
+        'Compare plans',
+        'Weekly review',
+        'Monthly report',
+      ].map((t, i) =>
         link(
           ['Progress', 'Coach', 'Train', 'moon', 'settings', 'calendar', 'book', 'book'][i],
           t,
           null,
           open(t),
         ),
-      )
-      .join(''),
+      ),
+    ),
   Experiments: () =>
     btn('New experiment', () => trial(), 'primary') +
     link('Progress', 'Compare plans', 'Activation periods', open('Compare plans')) +

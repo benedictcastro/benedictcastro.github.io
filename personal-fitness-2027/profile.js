@@ -126,11 +126,8 @@ function welcome() {
   if (step < 0)
     return (
       '<div class="welcome">' +
-      row(
-        '<div class="brand"><i></i><span>Personal Fitness<br><em>2027</em></span></div>',
-        appearance(),
-      ) +
-      '<img class="cover" src="run.webp" alt="Runner crossing a mountain ridge at sunrise"><div><h1 class="intro">Your fitness,<br>your pace<em>.</em></h1><p class="lead">Build flexible plans, track your progress, and keep your data on this device.</p></div>' +
+      row('<div class="brand"><i></i><span>Personal Fitness <em>2027</em></span></div>', appearance()) +
+      '<img class="cover" src="trail.webp" alt="Runner crossing a mountain ridge at sunrise"><div><h1 class="intro">Your fitness,<br>your pace<em>.</em></h1><p class="lead">Build flexible plans, track your progress, and keep your data on this device.</p></div>' +
       stack(
         btn('Get started' + icon('arrow'), () => jump(0), 'primary arrow'),
         btn(icon('upload') + 'Restore backup', () => routes.restore(), 'outline'),

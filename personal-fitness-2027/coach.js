@@ -429,9 +429,11 @@ Object.assign(routes, {
       p = version(a)?.plan,
       c = changes(p)
     return (
-      title('Local coach') +
-      note(readiness()) +
-      small('Offline rules · today’s sleep, energy, soreness, fatigue and pain. No diagnosis.') +
+      '<section class="feature"><div class="kicker">Local coach · Today</div><h2>Training readiness</h2><p>' +
+      h(readiness()) +
+      '</p>' +
+      small('Based on sleep, energy, soreness, fatigue and symptoms.') +
+      '</section>' +
       row(btn('Check in', open('Recovery')), btn('Movement safety', open('Movement safety'))) +
       (a?.programId && diff(today(), a.effectiveFrom) >= 28
         ? note(
@@ -441,7 +443,13 @@ Object.assign(routes, {
       (profile().mode === 'Manual'
         ? ''
         : (profile().mode === 'Guided'
-            ? card(h(foodAdvice()) + small(nutritionAdvice()) + btn('Review targets', open('Profile')))
+            ? card(
+                '<h3>Nutrition review</h3><p>' +
+                  h(foodAdvice()) +
+                  '</p>' +
+                  small(nutritionAdvice()) +
+                  btn('Review targets', open('Profile')),
+              )
             : '') +
           (c.length
             ? action(c[0])

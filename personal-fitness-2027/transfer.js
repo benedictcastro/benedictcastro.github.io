@@ -133,8 +133,8 @@ const props = {
   calendar: 'activationId localDate session',
   workouts:
     'localDate programId activationId versionId original actual status startAt finishAt safetyCheck pausedAt pausedMs duration skips pain effort enjoyment notes reported',
-  sets: 'workoutId exerciseId index warm value load rest rir formOK pain failed notes',
-  timerState: 'workoutId deadline remaining',
+  sets: 'workoutId exerciseId index position warm value load rest rir formOK pain failed notes',
+  timerState: 'workoutId deadline remaining total',
   foodLibrary: 'name unit grams kcal protein carbs fat price source confidence parts',
   foodLogs: 'localDate meal time quantity food planned',
   dayLogs: 'localDate energy fatigue soreness steps minutes breaks pain notes complete',
@@ -148,7 +148,7 @@ const props = {
   groceries: 'name quantity unit price checked actual listId listName from to',
   reviews: 'a b text',
   suggestions: 'key source versionId decision before after reason',
-  settings: 'theme fast schedule plan programId scope set',
+  settings: 'theme fast schedule plan programId scope set favoriteFoods',
 }
 function tree(x, k = '', depth = 0) {
   check(depth < 14, 'Too deeply nested')
@@ -351,6 +351,7 @@ export async function validateBackup(o) {
       exact(x, base + props.sets)
       check(
         num(x.index, 0, 29, true) &&
+          (x.position == null || num(x.position, 0, 99, true)) &&
           fk('workouts', x.workoutId).actual.items[x.index]?.exerciseId === x.exerciseId &&
           num(x.load, 0, 500) &&
           num(x.value, 1, ex(x.exerciseId).unit === 'reps' ? 100 : 50000, true) &&
@@ -366,6 +367,7 @@ export async function validateBackup(o) {
         t.id === 'rest' &&
           fk('workouts', t.workoutId).status === 'active' &&
           num(t.deadline, 1, 1e15) &&
+          (t.total == null || num(t.total, 0, 1e15)) &&
           (t.remaining === null || num(t.remaining, 0, 1e15)),
       )
     for (let x of r.settings) {
@@ -379,6 +381,8 @@ export async function validateBackup(o) {
       } else
         check(
           x.id === 'prefs' &&
+            (x.favoriteFoods == null ||
+              (Array.isArray(x.favoriteFoods) && x.favoriteFoods.every(str))) &&
             (!x.theme || ['Light', 'Dark', 'System'].includes(x.theme)) &&
             (x.fast == null || typeof x.fast === 'boolean'),
         )
@@ -520,7 +524,7 @@ function settingsUI() {
     })
     .catch(() => {})
   return (
-    small('Personal Fitness 2027 · v1.0 RC · Manila · metric · PHP') +
+    small('Personal Fitness 2027 · v1.1 RC · Manila · metric · PHP') +
     link('Coach', 'Profile', 'Preferences and goals', open('Profile')) +
     btn('Appearance · ' + (settings().theme || 'System'), () =>
       edit('Appearance', { theme: ['Theme', ['System', 'Light', 'Dark']] }, settings(), (v) =>

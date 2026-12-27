@@ -1,5 +1,5 @@
 import { save, D, settings, del, put } from './db.js'
-import { days, check, safeText, today, validDate } from './core.js'
+import { add, clock, days, check, safeText, today, validDate } from './core.js'
 export const $ = (s) => document.querySelector(s),
   dialog = $('dialog'),
   main = $('main')
@@ -9,6 +9,25 @@ export const h = (s) =>
     (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[x],
   )
 const paths = {
+  down: 'M5 9l7 7 7-7',
+  more: 'M5 12h.1M12 12h.1M19 12h.1',
+  pause: 'M8 5v14M16 5v14',
+  play: 'M6 4l13 8L6 20z',
+  run: 'M15 4a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0M5 11l3-4 5 1 3 4h4M13 8l-4 6 5 2-1 6M9 14l-3 4H2',
+  heart: 'M12 21S2 14 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 6-10 13-10 13Z',
+  scale: 'M6 3h12q3 0 3 3v12q0 3-3 3H6q-3 0-3-3V6q0-3 3-3ZM7 9q5-4 10 0M12 12l3-4',
+  pulse: 'M2 12h5l3-9 4 18 3-9h5',
+  list: 'M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11',
+  layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  cup: 'M3 6h14v7a7 7 0 0 1-14 0zM17 8h2a3 3 0 0 1 0 6h-2M3 22h15',
+  bowl: 'M2 11h20a10 10 0 0 1-20 0M6 7l2-4m4 4 2-4m4 4 2-4',
+  leaf: 'M5 19C-2 5 13 7 21 3c0 12-3 18-16 16Zm-2 3L15 11',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
+  star: 'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',
+  minus: 'M4 12h16',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
+  edit: 'M4 16L17 3l4 4-13 13-5 1zM14 6l4 4',
+
   sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
   moon: 'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11',
   arrow: 'M3 12h18m-7-7 7 7-7 7',
@@ -96,6 +115,7 @@ document.addEventListener('submit', (e) => {
 })
 export const close = () => dialog.close()
 export function sheet(t, v) {
+  dialog.setAttribute('aria-label', t)
   dialog.innerHTML =
     '<header><h2>' +
     h(t) +
@@ -105,6 +125,7 @@ export function sheet(t, v) {
     stack(v, '<div class="error" role="alert"></div>')
   if (!dialog.open) dialog.showModal()
   dialog.scrollTop = 0
+  dialog.querySelector('header button').focus({ preventScroll: true })
 }
 export const ask = (t, v, fn, label = 'Confirm') => sheet(t, v + btn(label, fn, 'primary'))
 export function field(k, s, o) {
@@ -214,22 +235,89 @@ export function form(fields, o, fn, label = 'Save', intro = '', extra = '') {
 export const edit = (t, ...args) => sheet(t, form(...args))
 export const routes = {},
   state = { tab: 'Today', page: 'Today', day: today(), args: null }
-let trail = []
-export function go(page, args, root = false) {
+const tabs = ['Today', 'Train', 'Nutrition', 'Progress', 'Coach']
+const positions = new Map()
+let trail = [],
+  navIndex = 0
+const pages = new Map()
+function snapshot() {
+  return { ...state, y: scrollY, trail: trail.slice() }
+}
+function remember() {
+  if (state.page === state.tab) positions.set(state.tab, scrollY)
+  pages.set(navIndex, snapshot())
+}
+if (typeof history !== 'undefined') {
+  history.scrollRestoration = 'manual'
+  history.replaceState({ fitness: 0 }, '')
+  window.addEventListener('popstate', (e) => {
+    const x = pages.get(e.state?.fitness)
+    if (!x) return
+    remember()
+    navIndex = e.state.fitness
+    Object.assign(state, { page: x.page, tab: x.tab, day: x.day, args: x.args })
+    trail = x.trail.slice()
+    render(true)
+    scrollTo(0, x.y)
+  })
+}
+export function go(page, args = null, root = false, restore = false) {
+  remember()
+  const y = restore && state.tab !== page ? positions.get(page) || 0 : 0
   if (root) {
     trail = []
     state.tab = page
   } else trail.push([state.page, state.args, scrollY])
   state.page = page
   state.args = args
+  history.pushState({ fitness: ++navIndex }, '')
   render(true)
+  scrollTo(0, y)
 }
 export function back() {
-  let p = trail.pop()
-  if (!p) return go(state.tab, null, true)
-  ;[state.page, state.args] = p
-  render(true)
-  window.scrollTo(0, p[2])
+  if (navIndex > 0 && trail.length) {
+    history.back()
+    return
+  }
+  go(state.tab, null, true, true)
+}
+export function dateLabel(day, opts = { weekday: 'short', month: 'short', day: 'numeric' }) {
+  return new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { ...opts, timeZone: 'UTC' })
+}
+export function heading(label, action = '') {
+  return '<div class="sectionTitle"><h2>' + h(label) + '</h2>' + action + '</div>'
+}
+export const group = (...xs) => '<div class="group">' + xs.join('') + '</div>'
+export const bar = (value, max) =>
+  '<div class="track"><div style="width:' +
+  Math.max(0, Math.min(100, (value / max) * 100 || 0)) +
+  '%"></div></div>'
+export function dateStepper(day, change, step = 1, label = dateLabel(day)) {
+  return (
+    '<div class="dateStep">' +
+    ico('back', () => change(add(day, -step)), 'Previous period') +
+    btn(
+      h(label),
+      () =>
+        edit(
+          'Choose date',
+          { d: date(day) },
+          {},
+          (v) => {
+            close()
+            change(v.d)
+          },
+          'View date',
+          btn('Today', () => {
+            close()
+            change(today())
+          }),
+        ),
+      'ghost',
+    ) +
+    ico('next', () => change(add(day, step)), 'Next period') +
+    '</div>'
+  )
 }
 export const open = (p) => () => go(p)
 export const photoURL = (b) => {
@@ -242,7 +330,7 @@ export function theme(mode = settings().theme) {
     mode === 'Dark' ||
     ((!mode || mode === 'System') && matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.classList.toggle('dark', dark)
-  $('meta[name=theme-color]').content = dark ? '#151412' : '#fff7ea'
+  $('meta[name=theme-color]').content = dark ? '#0F1B16' : '#F6F7F2'
 }
 matchMedia('(prefers-color-scheme: dark)').onchange = () => theme()
 export const appearance = () =>
@@ -257,35 +345,97 @@ export const appearance = () =>
       ),
     'Change appearance',
   )
+function header(p) {
+  if (p === 'Workout') return ''
+  const avatar = btn(icon('Coach'), open('Profile'), 'avatar icon', 'Profile')
+  const cal = ico('calendar', open('Calendar'), 'Calendar'),
+    prefs = ico('settings', open('Settings'), 'Settings')
+  if (p === 'Today') {
+    const name = D.profile[0].name?.split(' ')[0],
+      hour = +clock().slice(0, 2)
+    let greeting =
+      state.day !== today()
+        ? 'Day overview'
+        : name
+          ? (hour < 12 ? 'Morning' : hour < 18 ? 'Afternoon' : 'Evening') + ', ' + name
+          : 'Today'
+    return (
+      '<header><div>' +
+      small(dateLabel(state.day, { weekday: 'long', month: 'long', day: 'numeric' })) +
+      '<h1>' +
+      h(greeting) +
+      '</h1></div>' +
+      cal +
+      avatar +
+      '</header>'
+    )
+  }
+  if (tabs.includes(p))
+    return (
+      '<header><h1>' +
+      p +
+      '</h1>' +
+      (p === 'Train' ? cal : p === 'Coach' ? avatar : '') +
+      prefs +
+      '</header>'
+    )
+  return (
+    '<header class="compact">' +
+    ico('back', back, 'Back') +
+    '<h1>' +
+    h(p) +
+    '</h1>' +
+    (p === 'Profile' ? prefs : '<span></span>') +
+    '</header>'
+  )
+}
 export function render(top = false) {
+  const first = !D.profile.length,
+    p = first ? 'Welcome' : state.page,
+    nav = $('nav'),
+    focus = p === 'Workout' && D.workouts.some((w) => w.status === 'active')
+  const expanded = !top
+    ? [...main.querySelectorAll('details')]
+        .filter((x) => x.open)
+        .map((x) => x.querySelector('summary')?.textContent)
+    : []
   close()
   handlers = {}
   urls.forEach(URL.revokeObjectURL)
   urls = []
   theme()
-  const first = !D.profile.length,
-    p = first ? 'Welcome' : state.page
   const body = routes[p](state.args)
+  const banner = first || focus ? '' : routes.sessionBanner?.() || ''
+  document.body.classList.toggle('hasSession', !!banner)
+  document.body.classList.toggle('focused', !!focus)
+  main.dataset.page = p
   main.innerHTML =
-    (first
-      ? ''
-      : '<header>' +
-        (trail.length ? ico('back', back, 'Back') : '') +
-        '<h1>' +
-        h(p) +
-        '</h1>' +
-        ico('calendar', open('Calendar'), 'Calendar') +
-        ico('settings', open('Settings'), 'Settings') +
-        '</header><div id="network"></div>') +
-    '<div class="stack appear">' +
+    (first ? '' : header(p) + '<div id="network"></div>') +
+    '<div class="stack ' +
+    (top ? 'appear' : '') +
+    '">' +
     body +
-    '</div>'
-  $('nav').innerHTML = first
-    ? ''
-    : ['Today', 'Train', 'Nutrition', 'Progress', 'Coach']
-        .map((k) => btn(icon(k) + k, () => go(k, null, true), k === state.tab ? 'active' : ''))
-        .join('')
-  if (top) window.scrollTo(0, 0)
+    '</div>' +
+    banner
+  for (let el of main.querySelectorAll('details'))
+    if (expanded.includes(el.querySelector('summary')?.textContent)) el.open = true
+  nav.innerHTML =
+    first || focus
+      ? ''
+      : tabs
+          .map((k) => btn(icon(k) + k, () => go(k, null, true, true), k === state.tab ? 'active' : ''))
+          .join('')
+  nav.style.setProperty('--idx', tabs.indexOf(state.tab))
+  nav.querySelector('.active')?.setAttribute('aria-current', 'page')
+  if (top) {
+    $('aside').textContent = ''
+    window.scrollTo(0, 0)
+    const el = main.querySelector('h1')
+    if (el) {
+      el.tabIndex = -1
+      el.focus({ preventScroll: true })
+    }
+  }
   routes.tick?.()
 }
 export async function commit(fn, msg = 'Saved', after = render) {
@@ -322,6 +472,7 @@ document.addEventListener('input', (e) => {
       c.hidden = !c.textContent.toLowerCase().includes(e.target.value.toLowerCase())
 })
 window.visualViewport?.addEventListener('resize', () => {
+  document.body.classList.toggle('keyboard', visualViewport.height < innerHeight * 0.78)
   dialog.style.setProperty('--vv', visualViewport.height + 'px')
   dialog.style.bottom =
     Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop) + 'px'

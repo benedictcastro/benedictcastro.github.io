@@ -1,6 +1,11 @@
 import { D, put, get, del, uid, now, settings, profile } from './db.js'
 import { clock, check, today, add, goal, totals, macro, fmt, php, sum, on, between } from './core.js'
 import {
+  $,
+  bar,
+  heading,
+  dateStepper,
+  group,
   routes,
   icon,
   btn,
@@ -82,33 +87,10 @@ const nutrients = (v) =>
   ' g · ' +
   php(v.price)
 const stamp = (d) =>
-  btn(
-    d + ' · Change date',
-    () =>
-      edit('Diary date', { d: date(d) }, {}, (v) => {
-        state.day = v.d
-        render()
-      }),
-    'ghost',
-  )
-export function meter(k, t, n, max, unit, fn) {
-  return btn(
-    icon(k) +
-      '<span><strong>' +
-      h(t) +
-      '</strong>' +
-      small(fmt(n, 2) + ' / ' + fmt(max, 2) + ' ' + unit) +
-      '</span><strong>' +
-      (n != null && max ? fmt((n / max) * 100, 0) + '%' : '—') +
-      '</strong>' +
-      icon('next') +
-      '<div class="track"><div style="width:' +
-      Math.max(0, Math.min(100, (n / max) * 100 || 0)) +
-      '%"></div></div>',
-    fn,
-    'meter',
-  )
-}
+  dateStepper(d, (x) => {
+    state.day = x
+    render()
+  })
 function foodEditor(f = {}) {
   edit(
     'Food per serving',
@@ -186,39 +168,122 @@ export function foodLog(f, x = {}, planned = false) {
       )
     },
     planned ? 'Save meal' : 'Log food',
-    card(h(f.name) + ' · ' + h(f.unit) + small(nutrients(f)) + small(f.source + ' · ' + f.confidence)),
+    '<div class="portion"><h3>' +
+      h(f.name) +
+      '</h3><div id="previewNutrition" aria-live="polite"></div>' +
+      small(f.source + ' · ' + f.confidence) +
+      '</div>',
   )
+  const form = $('dialog form'),
+    { amount, unit, cost } = form.elements
+  form.classList.add('portionForm')
+  let previousUnit = unit.value
+  function preview() {
+    if (previousUnit !== unit.value) {
+      if (amount.value)
+        amount.value = fmt(+amount.value * (unit.value === '__grams' ? f.grams : 1 / f.grams), 6)
+      previousUnit = unit.value
+    }
+    const q = +amount.value / (unit.value === '__grams' ? f.grams : 1)
+    $('#previewNutrition').textContent =
+      q > 0 && q <= 500
+        ? nutrients(
+            totals([{ quantity: q, food: { ...f, price: cost.value ? money(+cost.value) : null } }]),
+          )
+        : 'Check serving quantity'
+  }
+  form.addEventListener('input', preview)
+  preview()
 }
-function selectFood(fn) {
+function selectFood(fn, meal = '', selected = 'All', search = '') {
   const count = new Map()
-  for (let x of D.foodLogs) count.set(x.food.id, (count.get(x.food.id) || 0) + 1)
-  const freq = (id) => count.get(id) || 0
+  for (let x of D.foodLogs) if (!x.planned) count.set(x.food.id, (count.get(x.food.id) || 0) + 1)
+  const all = foods(),
+    freq = (f) => count.get(f.id) || 0
   const recent = [
     ...new Set(
       D.foodLogs
+        .filter((x) => !x.planned)
         .slice()
         .reverse()
         .map((x) => x.food.id),
     ),
-  ].slice(0, 4)
+  ]
+    .map((id) => all.find((f) => f.id === id))
+    .filter(Boolean)
+  const filters = {
+    All: all,
+    Recent: recent,
+    Frequent: all.filter(freq).sort((a, b) => freq(b) - freq(a)),
+    Saved: all.filter((f) => settings().favoriteFoods?.includes(f.id)),
+    Custom: D.foodLibrary.filter((f) => !f.parts),
+    Recipes: D.foodLibrary.filter((f) => f.parts),
+  }
+
   sheet(
-    'Choose food',
-    btn('+ Custom food', () => foodEditor()) +
-      small('Recent first, then frequently logged') +
-      searchable(
-        foods().sort(
-          (a, b) =>
-            Number(recent.includes(b.id)) - Number(recent.includes(a.id)) || freq(b.id) - freq(a.id),
-        ),
-        (f) =>
-          link(
-            'Nutrition',
-            f.name,
-            f.unit + ' · ' + fmt(f.kcal) + ' kcal · ' + freq(f.id) + ' uses',
-            () => fn(f),
+    meal || 'Add food',
+    '<div class="searchbox">' +
+      icon('search') +
+      '<input type="search" aria-label="Search foods" placeholder="Search rice, eggs, munggo…" id="findFood"></div><div class="filter">' +
+      Object.keys(filters)
+        .map((k) =>
+          btn(
+            k,
+            () => {
+              selected = k
+              update()
+            },
+            'filterBtn',
           ),
-      ),
+        )
+        .join('') +
+      '</div><div id="matches" class="group"></div>' +
+      btn('+ Custom food', () => foodEditor(), 'secondary'),
   )
+  const input = $('#findFood')
+  input.value = search
+  function favorite(f) {
+    const saved = new Set(settings().favoriteFoods || [])
+    if (saved.has(f.id)) saved.delete(f.id)
+    else saved.add(f.id)
+    const query = input.value
+    return commit(
+      () => put('settings', { id: 'prefs', favoriteFoods: [...saved] }),
+      '',
+      () => selectFood(fn, meal, selected, query),
+    )
+  }
+  const rows = new Map(
+    all.map((f) => [
+      f.id,
+      '<div class="foodOption">' +
+        link(
+          f.parts ? 'bowl' : 'Nutrition',
+          f.name,
+          f.unit + ' · ' + fmt(f.kcal) + ' kcal' + (freq(f) ? ' · ' + freq(f) + ' logs' : ''),
+          () => fn(f),
+        ) +
+        btn(
+          icon('star'),
+          () => favorite(f),
+          settings().favoriteFoods?.includes(f.id) ? 'icon starred' : 'icon',
+          (settings().favoriteFoods?.includes(f.id) ? 'Unsave ' : 'Save ') + f.name,
+        ) +
+        '</div>',
+    ]),
+  )
+  function update() {
+    const query = input.value.toLowerCase().trim()
+    document
+      .querySelectorAll('.filterBtn')
+      .forEach((b) => b.setAttribute('aria-pressed', b.textContent === selected))
+    const items = filters[selected].filter((f) => f.name.toLowerCase().includes(query))
+    $('#matches').innerHTML =
+      items.map((f) => rows.get(f.id)).join('') ||
+      card('No matching foods here.' + small('Try All or create a custom food.'))
+  }
+  input.oninput = update
+  update()
 }
 let ingredients = []
 function recipe() {
@@ -287,83 +352,211 @@ export function waterEntry(x = {}) {
     (v) => commit(() => put('waterLogs', { ...v, id: x.id })),
   )
 }
-export function water(d) {
-  let ml = waterTotal(d),
-    litre = profile().units === 'L'
-  return (
-    meter(
-      'drop',
-      'Hydration',
-      ml == null ? null : ml / (litre ? 1000 : 1),
-      goal(d).water / (litre ? 1000 : 1),
-      litre ? 'L' : 'mL',
-      open('Water'),
-    ) +
-    row(
-      ...[250, 500].map((amount) =>
-        btn('+ ' + amount + ' mL', () => {
-          check(d <= today(), 'Select today or earlier')
-          return commit(() => put('waterLogs', { localDate: d, amount }), 'Water logged')
-        }),
-      ),
-      btn('Custom', () => waterEntry()),
-    )
-  )
-}
-function diary() {
-  let d = state.day,
-    logs = intake(d),
+export function energySummary(d, compact = false) {
+  const logs = intake(d),
     t = totals(logs),
     g = goal(d),
-    day = dayLog(d),
-    planned = on('foodLogs', d).filter((x) => x.planned)
+    delta = t.kcal == null ? null : g.kcal - t.kcal
+  const number = (n) => (n == null ? '—' : Number(fmt(n)).toLocaleString('en-US'))
+  const value = delta == null ? '—' : number(Math.abs(delta))
+  const progress = Math.min(100, (100 * (t.kcal ?? 0)) / g.kcal)
+  const ring =
+    '<div class="calRing"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="53"/><circle class="arc" cx="60" cy="60" r="53" pathLength="100" stroke-dasharray="' +
+    progress +
+    ' 100"/></svg><div><strong>' +
+    value +
+    '</strong>' +
+    small(
+      delta == null ? (logs.length ? 'Unknown' : 'No entries') : delta < 0 ? 'kcal above' : 'kcal left',
+    ) +
+    '</div></div>'
   return (
-    stamp(d) +
-    meter('Nutrition', 'Energy', t.kcal, g.kcal, 'kcal', open('Profile')) +
-    card(
-      stack(
-        ...['protein', 'carbs', 'fat'].map((k) =>
-          row('<strong>' + k + '</strong>', fmt(t[k]) + ' / ' + g[k] + ' g'),
-        ),
-        small('Estimated · — means unknown. Consumed ' + php(t.price) + ' of ' + php(profile().budget)),
-      ),
+    '<section class="summary card">' +
+    btn(
+      '<strong>' + (compact ? 'Nutrition' : 'Calories & macros') + '</strong>' + icon('next'),
+      compact ? () => go('Nutrition', null, true) : open('Profile'),
+      'cardHead',
     ) +
-    row(
-      btn('+ Food', () => selectFood((f) => foodLog(f)), 'primary'),
-      btn('Plan meal', () => selectFood((f) => foodLog(f, {}, true))),
-    ) +
-    [...new Set(logs.map((x) => x.meal))]
-      .map((m) =>
-        fold(
-          m,
-          logs
-            .filter((x) => x.meal === m)
-            .map(foodRow)
-            .join('') +
-            btn('Duplicate meal', () =>
-              edit('Copy to', { localDate: date(d, true), meal: ['Meal'] }, { meal: m }, (v) =>
-                commit(() => {
-                  logs
-                    .filter((x) => x.meal === m)
-                    .forEach((x) => put('foodLogs', { ...x, id: undefined, ...v }))
-                  if (dayLog(v.localDate).complete)
-                    put('dayLogs', { ...dayLog(v.localDate), complete: false })
-                }),
-              ),
-            ),
+    '<div class="fuel">' +
+    ring +
+    '<div class="macros">' +
+    ['protein', 'carbs', 'fat']
+      .map(
+        (k, i) =>
+          '<div><div class="spread"><b>' +
+          ['Protein', 'Carbs', 'Fat'][i] +
+          '</b><span>' +
+          fmt(t[k]) +
+          ' / ' +
+          g[k] +
+          ' g</span></div>' +
+          bar(t[k], g[k]) +
+          '</div>',
+      )
+      .join('') +
+    '</div></div><div class="summaryFoot"><span>Consumed <b>' +
+    number(t.kcal) +
+    ' kcal</b></span><span>Goal <b>' +
+    number(g.kcal) +
+    ' kcal</b></span></div>' +
+    (logs.length && delta == null ? small('Calories unavailable for at least one serving.') : '') +
+    '</section>'
+  )
+}
+export function waterActions(d) {
+  return (
+    '<div class="hydrationActions">' +
+    [150, 250, 500]
+      .map((amount) =>
+        btn(
+          '+ ' + amount,
+          () => {
+            check(d <= today(), 'Select today or earlier')
+            return commit(() => put('waterLogs', { localDate: d, amount }), 'Added ' + amount + ' mL')
+          },
+          'soft',
+          '+ ' + amount + ' mL',
         ),
       )
       .join('') +
-    (planned.length ? fold('Planned meals', planned.map(foodRow).join('')) : '') +
+    btn('Custom', () => waterEntry(), 'soft') +
+    '</div>'
+  )
+}
+export function water(d) {
+  const ml = waterTotal(d),
+    target = goal(d).water,
+    div = profile().units === 'L' ? 1000 : 1,
+    unit = div === 1 ? 'mL' : 'L'
+  return (
+    '<section class="card hydration">' +
+    btn(
+      icon('drop') + '<span>Water</span>' + icon('next'),
+      state.page === 'Water' ? open('Profile') : open('Water'),
+      'cardHead',
+    ) +
+    '<div class="spread"><b>' +
+    fmt(ml == null ? null : ml / div, 2) +
+    ' / ' +
+    fmt(target / div, 2) +
+    ' ' +
+    unit +
+    '</b>' +
+    small(ml == null ? 'No entries' : fmt(Math.max(0, target - ml) / div, 2) + ' ' + unit + ' left') +
+    '</div>' +
+    bar(ml, target) +
+    waterActions(d) +
+    '</section>'
+  )
+}
+const mealNames = ['Breakfast', 'Lunch', 'Dinner', 'Snacks']
+const category = (x) => (x.meal === 'Snack' ? 'Snacks' : x.meal)
+function diaryMeal(m, logs, d) {
+  const xs = logs.filter((x) => category(x) === m),
+    t = totals(xs)
+  const addFood = () => selectFood((f) => foodLog(f, { meal: m }, d > today()), m)
+  const duplicate = () =>
+    edit('Copy meal', { localDate: date(d, true), meal: ['Meal'] }, { meal: m }, (v) =>
+      commit(() => {
+        xs.forEach((x) => put('foodLogs', { ...x, id: undefined, ...v }))
+        if (dayLog(v.localDate).complete) put('dayLogs', { ...dayLog(v.localDate), complete: false })
+      }, 'Meal copied'),
+    )
+  return (
+    '<section class="meal"><details open><summary>' +
+    icon(['cup', 'sun', 'moon', 'leaf'][mealNames.indexOf(m)] || 'bowl') +
+    '<span>' +
+    h(m) +
+    small(
+      xs.length
+        ? fmt(t.kcal) + ' kcal · ' + xs.length + ' item' + (xs.length > 1 ? 's' : '')
+        : 'No foods logged',
+    ) +
+    '</span>' +
+    icon('down') +
+    '</summary>' +
+    xs
+      .map((x) =>
+        btn(
+          '<span>' +
+            h(x.food.name) +
+            small(
+              (x.food.unit === '100 g'
+                ? fmt(x.quantity * 100) + ' g'
+                : fmt(x.quantity, 2) + ' × ' + x.food.unit) +
+                ' · ' +
+                x.time,
+            ) +
+            '</span><b>' +
+            fmt(totals([x]).kcal) +
+            ' kcal</b>' +
+            icon('more'),
+          () => sheet(x.food.name, foodRow(x)),
+          'foodLine',
+        ),
+      )
+      .join('') +
+    (xs.length ? btn('Duplicate meal', duplicate, 'textButton') : '') +
+    '</details>' +
+    btn(icon('plus'), addFood, 'addMeal', 'Add food to ' + m) +
+    '</section>'
+  )
+}
+function diary() {
+  const d = state.day,
+    logs = intake(d),
+    t = totals(logs),
+    day = dayLog(d),
+    planned = on('foodLogs', d).filter((x) => x.planned),
+    budget = profile().budget
+  return (
+    stamp(d) +
+    energySummary(d) +
+    heading(
+      'Meal diary',
+      btn(icon('plus') + 'Add food', () => selectFood((f) => foodLog(f, {}, d > today())), 'action'),
+    ) +
+    [...new Set([...mealNames, ...logs.map(category)])].map((m) => diaryMeal(m, logs, d)).join('') +
     (logs.length
-      ? btn(day.complete ? 'Day complete · reopen' : 'Mark intake complete', () =>
-          commit(() => put('dayLogs', { ...day, complete: !day.complete })),
+      ? btn(
+          day.complete ? 'Day complete · reopen' : 'Mark intake complete',
+          () => commit(() => put('dayLogs', { ...day, complete: !day.complete })),
+          'secondary',
         )
-      : small('No food logged. Add a portion or copy an earlier meal.')) +
-    link('book', 'Foods and recipes', 'Edit servings, nutrients and prices', open('Foods')) +
-    link('Nutrition', 'Groceries', 'Generate lists from planned meals', open('Groceries')) +
+      : '') +
+    heading(
+      'Planning',
+      btn('Plan meal', () => selectFood((f) => foodLog(f, {}, true)), 'textButton'),
+    ) +
+    (planned.length ? fold('Planned meals · ' + planned.length, planned.map(foodRow).join('')) : '') +
+    card(
+      '<h3>Food budget</h3><div class="cost"><div>' +
+        small('Consumed') +
+        '<strong>' +
+        php(t.price) +
+        '</strong></div><div>' +
+        small('Planned') +
+        '<strong>' +
+        php(totals(planned).price) +
+        '</strong></div><div>' +
+        small('Daily limit') +
+        '<strong>' +
+        php(budget) +
+        '</strong></div></div>' +
+        (budget && t.price != null ? bar(t.price, budget) : '') +
+        small('Estimates only. Missing prices stay unknown.'),
+    ) +
     water(d) +
-    link('clock', 'Overnight interval', settings().fast ? 'Enabled' : 'Optional · off', open('Fasting'))
+    group(
+      link('book', 'Foods and recipes', 'Edit servings, nutrients and prices', open('Foods')),
+      link('Nutrition', 'Groceries', 'Generate lists from planned meals', open('Groceries')),
+      link(
+        'clock',
+        'Overnight interval',
+        settings().fast ? 'Enabled' : 'Optional · off',
+        open('Fasting'),
+      ),
+    )
   )
 }
 function foodRow(x) {
@@ -473,7 +666,14 @@ function list() {
           x.listName + ' · ' + x.from,
           small(
             'Estimated ' +
-              php(sum(xs, (i) => Math.round(i.quantity * i.price))) +
+              php(
+                xs.some((i) => i.price != null)
+                  ? sum(
+                      xs.filter((i) => i.price != null),
+                      (i) => Math.round(i.quantity * i.price),
+                    )
+                  : null,
+              ) +
               (xs.some((i) => i.price == null) ? ' + unpriced' : '') +
               ' · spent ' +
               php(actual) +

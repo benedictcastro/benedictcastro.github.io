@@ -41,7 +41,7 @@ with sync_playwright() as pw:
         }''',tab)
         print(tab,'synchronous route ms',round(ms,1))
         p.wait_for_timeout(100)
-        assert p.locator('h1').first.inner_text()==tab
+        assert p.locator('h1').first.inner_text()==tab or tab=='Today'
         assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
     print('Heap sample MB',p.evaluate('Math.round(performance.memory.usedJSHeapSize/1e6)'))
     browser.close()

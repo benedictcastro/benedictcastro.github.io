@@ -1,6 +1,7 @@
 import { get, put, save, D, del, uid, now, profile } from './db.js'
 import { days, add, weekday, monday, check, today, range, fmt } from './core.js'
 import {
+  symptoms,
   active,
   version,
   program,
@@ -21,6 +22,10 @@ import {
   clearance,
 } from './training.js'
 import {
+  ico,
+  heading,
+  group,
+  dateLabel,
   routes,
   go,
   state,
@@ -386,111 +391,234 @@ function override(a, d, s) {
   put('calendar', { id: a.id + '_' + d, localDate: d, activationId: a.id, session: s })
 }
 export function upcoming(d = today()) {
-  let { a, s, w } = slot(d),
-    r = running()
-  let html = r ? btn('Resume ' + h(r.actual.name), open('Workout'), 'primary') : ''
-  if (!s)
-    return (
-      html +
-      link(
-        'calendar',
-        a?.programId ? 'Rest day' : 'No workout scheduled',
-        a?.programId ? 'Check the calendar' : 'Choose or build a plan',
-        open(a?.programId ? 'Calendar' : 'My plans'),
+  const { a, s, w } = slot(d),
+    r = running(),
+    live = r && (!w || r.id === w.id) && d === today()
+  const currentSession = live ? r.actual : s
+  const restriction =
+    (live && r.pain) || symptoms()
+      ? 'Symptoms reported. Pause training and review your safety profile.'
+      : currentSession?.items
+          .map((i) => {
+            let reason = blocked(i.exerciseId, i.load, d)
+            return reason && ex(i.exerciseId).name + ' · ' + reason
+          })
+          .find(Boolean)
+  const status = live
+    ? r.pausedAt
+      ? 'Paused'
+      : 'In progress'
+    : w
+      ? w.status === 'finished'
+        ? 'Completed'
+        : 'Skipped'
+      : !s
+        ? a?.programId
+          ? 'Recovery'
+          : 'Free training'
+        : d === today()
+          ? 'Today'
+          : dateLabel(d)
+  const programName = (live ? get('programVersions', r.versionId) : version(a))?.plan.name
+  const name = currentSession?.name || (a?.programId ? 'Rest day' : 'Choose your routine')
+  const detail = currentSession
+    ? '<div class="facts">' +
+      icon('clock') +
+      currentSession.minutes +
+      ' min ' +
+      icon('layers') +
+      currentSession.items.length +
+      ' exercises ' +
+      icon('Today') +
+      h(currentSession.location) +
+      '</div>'
+    : small(
+        a?.programId
+          ? 'Nothing scheduled. Check in with how you feel.'
+          : 'Start with a template or build your own plan.',
       )
-    )
+  const locked = (!w && restriction) || (live && restriction)
+  let action = live
+    ? btn('Resume workout' + icon('arrow'), open('Workout'), 'action')
+    : w
+      ? btn('View workout', () => go('Session', w.id), 'onGreen')
+      : locked
+        ? btn(icon('lock') + 'Review safety', open('Movement safety'), 'onGreen')
+        : !s
+          ? btn(
+              a?.programId ? 'Check in' : 'My plans',
+              a?.programId ? () => routes.checkIn(d) : open('My plans'),
+              'onGreen',
+            )
+          : d === today() && !r
+            ? btn('Start workout' + icon('arrow'), () => routes.start(s, a), 'action')
+            : ''
+  let options =
+    s && !w && !live && d >= today()
+      ? btn(
+          action ? icon('more') : 'View session',
+          () => sessionMenu(d, a, s),
+          action ? 'circle' : 'onGreen',
+          'View or change session',
+        )
+      : ''
   return (
-    html +
-    '<div class="hero">' +
-    h(version(a)?.plan.name) +
-    '<h2>' +
-    h(s.name) +
-    '</h2><div>' +
-    s.minutes +
-    ' min · ' +
-    h(s.location) +
-    ' · ' +
-    h(w?.status || d) +
-    '</div></div>' +
-    (w
-      ? btn('View workout', () => go('Session', w.id))
-      : d < today()
-        ? ''
-        : stack(
-            !r && d === today()
-              ? btn(icon('Train') + ' Start workout', () => routes.start(s, a), 'primary')
-              : '',
-            fold(
-              'View or change session',
-              preview({ ...blank(), sessions: [s] }) +
-                (d === today() && current()?.id === a.id
-                  ? btn('Edit workout', () =>
-                      newPlan(
-                        {
-                          ...version(a).plan,
-                          sessions: [
-                            ...version(a).plan.sessions.filter((x) => x.day !== weekday(d)),
-                            { ...s, day: weekday(d) },
-                          ],
-                        },
-                        a.programId,
-                        'today',
-                      ),
-                    )
-                  : '') +
-                btn('Reschedule', () =>
-                  edit('Move to a rest day', { to: ['New date', 'date', today()] }, {}, (v) => {
-                    check(
-                      active(v.to)?.id === a.id &&
-                        !slot(v.to).s &&
-                        (!version(a).plan.end || version(a).plan.end >= v.to),
-                      'Choose an empty day in this activation',
-                    )
-                    return commit(() => {
-                      override(a, d, null)
-                      override(a, v.to, { ...s, day: weekday(v.to) })
-                    }, 'Moved')
-                  }),
-                ) +
-                (d === today()
-                  ? btn('Skip today', () =>
-                      ask('Skip today?', small('No make-up required.'), () =>
-                        commit(() =>
-                          put('workouts', {
-                            activationId: a.id,
-                            versionId: a.versionId,
-                            programId: a.programId,
-                            original: s,
-                            actual: s,
-                            status: 'skipped',
-                            localDate: d,
-                            startAt: now(),
-                          }),
-                        ),
-                      ),
-                    )
-                  : ''),
+    '<section class="feature"><div class="kicker">' +
+    icon('Train') +
+    h(programName || 'Training') +
+    '<span>' +
+    h(status) +
+    '</span></div><h2>' +
+    h(name) +
+    '</h2>' +
+    detail +
+    (locked ? '<p class="restricted">' + icon('lock') + h(locked) + '</p>' : '') +
+    '<div class="actions">' +
+    action +
+    options +
+    '</div></section>'
+  )
+}
+function sessionMenu(d, a, s) {
+  sheet(
+    s.name,
+    preview({ ...blank(), sessions: [s] }) +
+      (d === today() && current()?.id === a.id
+        ? btn('Edit workout', () =>
+            newPlan(
+              {
+                ...version(a).plan,
+                sessions: [
+                  ...version(a).plan.sessions.filter((x) => x.day !== weekday(d)),
+                  { ...s, day: weekday(d) },
+                ],
+              },
+              a.programId,
+              'today',
             ),
-          ))
+          )
+        : '') +
+      btn('Reschedule', () =>
+        edit('Move to a rest day', { to: ['New date', 'date', today()] }, {}, (v) => {
+          check(
+            active(v.to)?.id === a.id &&
+              !slot(v.to).s &&
+              (!version(a).plan.end || version(a).plan.end >= v.to),
+            'Choose an empty day in this activation',
+          )
+          return commit(() => {
+            override(a, d, null)
+            override(a, v.to, { ...s, day: weekday(v.to) })
+          }, 'Moved')
+        }),
+      ) +
+      (d === today()
+        ? btn('Skip today', () =>
+            ask('Skip today?', small('No make-up required.'), () =>
+              commit(() =>
+                put('workouts', {
+                  activationId: a.id,
+                  versionId: a.versionId,
+                  programId: a.programId,
+                  original: s,
+                  actual: s,
+                  status: 'skipped',
+                  localDate: d,
+                  startAt: now(),
+                }),
+              ),
+            ),
+          )
+        : ''),
   )
 }
 export function week(d) {
+  const change = (x) => {
+    state.day = x
+    render()
+  }
+  const start = monday(d),
+    end = add(start, 6)
   return (
-    '<div class="week">' +
-    range(monday(d), add(monday(d), 6))
-      .map((x) =>
+    '<div class="weekBlock">' +
+    (state.page === 'Today'
+      ? '<div class="weekHeading">' +
+        ico('back', () => change(add(d, -7)), 'Previous week') +
         btn(
-          small(days[weekday(x)]) + Number(x.slice(-2)),
-          () => {
-            state.day = x
-            render()
-          },
-          x === d ? 'chosen' : '',
-          x,
-        ),
-      )
+          start === monday(today())
+            ? 'This week'
+            : dateLabel(start, { month: 'short', day: 'numeric' }) +
+                ' – ' +
+                dateLabel(end, { month: 'short', day: 'numeric' }),
+          open('Calendar'),
+          'ghost',
+        ) +
+        ico('next', () => change(add(d, 7)), 'Next week') +
+        '</div>'
+      : '') +
+    '<div class="week">' +
+    range(start, end)
+      .map((x) => {
+        const { s, w } = slot(x),
+          done =
+            w?.status === 'finished' ||
+            D.workouts.some((y) => y.localDate === x && y.status === 'finished')
+        const status = done
+          ? 'Completed'
+          : w?.status === 'skipped'
+            ? 'Skipped'
+            : s
+              ? 'Scheduled'
+              : 'Rest'
+        return btn(
+          small(days[weekday(x)]) +
+            '<b>' +
+            Number(x.slice(-2)) +
+            '</b><i class="' +
+            status +
+            '">' +
+            (done ? '✓' : status === 'Skipped' ? '×' : '') +
+            '</i>',
+          () => change(x),
+          (x === d ? 'chosen ' : '') + (x === today() ? 'current' : ''),
+          x + ' ' + status + (x === today() ? ' today' : '') + (x === d ? ' selected' : ''),
+        )
+      })
       .join('') +
-    '</div>'
+    '</div></div>'
+  )
+}
+function routine(p) {
+  const plan = get('programVersions', p.versionId).plan
+  const schedule = plan.sessions
+    .slice()
+    .sort((a, b) => a.day - b.day)
+    .map((s) => days[s.day])
+    .join(' · ')
+  return btn(
+    '<span><strong>' +
+      h(plan.name) +
+      '</strong>' +
+      small(schedule || 'No training days') +
+      '</span><b class="chip">' +
+      status(p) +
+      '</b>' +
+      small(
+        [...new Set(plan.sessions.map((s) => s.location + ' · ' + s.minutes + ' min'))].join(' / '),
+      ) +
+      small(
+        [
+          ...new Set(
+            plan.sessions.flatMap((s) =>
+              s.items.filter((i) => !i.warm).map((i) => ex(i.exerciseId).name),
+            ),
+          ),
+        ]
+          .slice(0, 5)
+          .join(' · '),
+      ),
+    () => go('Plan', p.id),
+    'routine',
   )
 }
 function calendar() {
@@ -501,37 +629,57 @@ function calendar() {
     state.day = x
     render(true)
   }
+  const cells = range(start, add(next, -1))
+    .map((x) => {
+      let { s, w } = slot(x)
+      let free = D.workouts.filter((v) => v.localDate === x && !v.activationId)
+      const done = w?.status === 'finished' || free.some((w) => w.status === 'finished')
+      const status = done ? 'Completed' : w?.status === 'skipped' ? 'Skipped' : s ? 'Scheduled' : 'Rest'
+      return btn(
+        '<b>' +
+          Number(x.slice(-2)) +
+          '</b><i class="' +
+          status +
+          '">' +
+          (done ? '✓' : status === 'Skipped' ? '×' : '') +
+          '</i>',
+        () => set(x),
+        (x === d ? 'chosen ' : '') + (x === today() ? 'current' : ''),
+        x + ' ' + status + ' ' + (s?.name || '') + (free.length ? ' · free workout' : ''),
+      )
+    })
+    .join('')
+  const free = D.workouts.filter((w) => !w.activationId && w.localDate === d)
   return (
-    row(
-      btn('− Month', () => set(add(start, -1))),
-      btn(d.slice(0, 7), () => edit('Choose date', { localDate: date(d) }, {}, (v) => set(v.localDate))),
-      btn('+ Month', () => set(next)),
+    '<div class="dateStep">' +
+    ico('back', () => set(add(start, -1)), 'Previous month') +
+    btn(
+      dateLabel(start, { month: 'long', year: 'numeric' }),
+      () =>
+        edit(
+          'Choose date',
+          { localDate: date(d) },
+          {},
+          (v) => set(v.localDate),
+          'View date',
+          btn('Today', () => set(today())),
+        ),
+      'ghost',
     ) +
-    row(
-      btn('− Week', () => set(add(d, -7))),
-      btn('Today', () => set(today())),
-      btn('+ Week', () => set(add(d, 7))),
+    ico('next', () => set(next), 'Next month') +
+    '</div>' +
+    '<div class="week month">' +
+    days.map((s) => small(s)).join('') +
+    '<span></span>'.repeat(weekday(start)) +
+    cells +
+    '</div>' +
+    small('● Scheduled　○ Rest　✓ Completed　× Skipped') +
+    heading(
+      dateLabel(d),
+      btn('View day', () => go('Today', null, true), 'textButton'),
     ) +
-    week(d) +
     upcoming(d) +
-    btn('View day', () => go('Today', null, true)) +
-    range(start, add(next, -1))
-      .map((x) => {
-        let { s, w } = slot(x)
-        return btn(
-          x.slice(-2) +
-            ' ' +
-            days[weekday(x)] +
-            ' · ' +
-            h(s?.name || 'Rest') +
-            ' · ' +
-            (w?.status || (s ? (x < today() ? 'Unlogged' : 'Planned') : '')) +
-            (D.workouts.some((v) => v.localDate === x && !v.activationId) ? ' + free' : ''),
-          () => set(x),
-          x === d ? 'hot' : '',
-        )
-      })
-      .join('')
+    free.map((w) => link('Train', w.actual.name, w.status, () => go('Session', w.id))).join('')
   )
 }
 function custom(e) {
@@ -568,11 +716,11 @@ Object.assign(routes, {
       f = pending(),
       next = range(today(), add(today(), 56)).find((x) => slot(x).s && !slot(x).w)
     return (
-      (a?.programId
-        ? link('calendar', version(a).plan.name, 'Active · version ' + version(a).versionNumber, () =>
-            go('Plan', a.programId),
-          )
+      upcoming(running() ? today() : next || today()) +
+      (!running()
+        ? btn(icon('plus') + 'Start empty workout', () => routes.emptyStart(), 'secondary')
         : '') +
+      (a?.programId ? heading('Current plan') + routine(program(a)) : '') +
       (f
         ? card(
             'From ' +
@@ -584,8 +732,7 @@ Object.assign(routes, {
               ),
           )
         : '') +
-      upcoming(next || today()) +
-      (!running() ? btn('Quick workout', () => routes.quick(), 'primary') : '') +
+      heading('Training tools') +
       planList()
     )
   },
@@ -624,17 +771,18 @@ function planList(all = false) {
         D.programs
           .slice()
           .sort((a, b) => Number(status(b) === 'Active') - Number(status(a) === 'Active'))
-          .map((p) => link('Train', p.name, status(p), () => go('Plan', p.id)))
+          .map(routine)
           .join('')
-      : [
-          ['My plans', 'book'],
-          ['Exercises', 'Train'],
-          ['History', 'clock'],
-          ['Records', 'Progress'],
-          ['Calendar', 'calendar'],
-          ['Experiments', 'settings'],
-        ]
-          .map(([t, k]) => link(k, t, null, open(t)))
-          .join(''))
+      : group(
+          btn('Quick workout', () => (running() ? go('Workout') : routes.quick()), 'ghost'),
+          ...[
+            ['My plans', 'book'],
+            ['Exercises', 'Train'],
+            ['History', 'clock'],
+            ['Records', 'Progress'],
+            ['Calendar', 'calendar'],
+            ['Experiments', 'settings'],
+          ].map(([t, k]) => link(k, t, null, open(t))),
+        ))
   )
 }
