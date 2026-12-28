@@ -1,0 +1,164 @@
+/* Adaptive Glass • named colors, materials, typography, elevation and motion */
+:root {
+  color-scheme: light;
+  --canvas: #f3f8f6;
+  --secondary: #e5f0eb;
+  --surface: #fff;
+  --elevated: #fcfffd;
+  --ink: #0c251d;
+  --subtle: #36534a;
+  --muted: #526960;
+  --brand: #075b40;
+  --brand-alt: #207653;
+  --interactive: #066444;
+  --accent: #006a62;
+  --selected: #d6f6e7;
+  --disabled: #61716b;
+  --border: #687d73;
+  --separator: #dfebe5;
+  --success: #09623f;
+  --warning: #865409;
+  --error: #a4242c;
+  --info: #185e65;
+  --focus: #00725d;
+  --track: #deeee6;
+  --graph: #006945;
+  --graph2: #007d70;
+  --gold: #ac6900;
+  --graph-fill: #39cf92;
+  --gridline: #cdded6;
+  --glass-ambient: rgba(255, 255, 255, 0.72);
+  --glass: rgba(250, 255, 253, 0.91);
+  --glass-high: rgba(247, 252, 250, 0.965);
+  --glass-rule: rgba(255, 255, 255, 0.88);
+  --highlight: #ffffffed;
+  --ambient:
+    radial-gradient(ellipse 89% 380px at 84% 4%, #d7eee5, transparent 92%),
+    linear-gradient(156deg, #f9fcfb, #edf6f2 48%, #f6faf8);
+  --tile: linear-gradient(140deg, #ecfaf3, #cdeedd 72%, #d9f2eb);
+  --indicator: linear-gradient(135deg, #c2f4da, #a6edcc 68%, #baefd9);
+  --indicator-ink: #004c34;
+  --button: linear-gradient(134deg, #14774e, #056342 52%, #02543d);
+  --on-button: #fff;
+  --hero: linear-gradient(121deg, #063f31 0%, #07553c 58%, #0d624a);
+  --inverse-track: #ffffff38;
+  --inverse-control: #ffffff18;
+  --inverse-shadow: 0 1px 5px #001208bb;
+  --hero-ink: #fff;
+  --hero-light: #cbfbe2;
+  --on-white: #073e2b;
+  --white: #fff;
+  --shade: linear-gradient(90deg, #00180ef0 0%, #032b1cd4 35%, #02241a88 55%, #0021151c 79%);
+  --deep-shade: linear-gradient(90deg, #001e15f2, #022819db 63%, #102a1c66);
+  --veil: #041d1766;
+  --shadow: 0 4px 18px #1544300a, 0 1px 3px #133f2d07;
+  --float: 0 9px 35px #123a2924, 0 2px 7px #0e292210;
+  --hero-shadow: 0 9px 24px #05382524;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --page: clamp(16px, 4.6vw, 20px);
+  --inset: var(--space-4);
+  --gap: var(--space-3);
+  --radius: 22px;
+  --field: 13px;
+  --pill: 100px;
+  --control: 44px;
+  --primary: 52px;
+  --title: 2.125rem;
+  --headline: 1.8rem;
+  --section: 1.275rem;
+  --label: 1.065rem;
+  --body: 1rem;
+  --meta: 0.875rem;
+  --caption: 0.78rem;
+  --digits: tabular-nums;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  --ease: cubic-bezier(0.22, 0.78, 0.25, 1);
+  --spring: cubic-bezier(0.22, 0.94, 0.35, 1.14);
+  --fast: 120ms;
+  --switch: 220ms;
+  --sheet: 295ms;
+  --progress: 390ms;
+  --celebrate: 480ms;
+  --bottom: env(safe-area-inset-bottom, 0px);
+  --top: env(safe-area-inset-top, 0px);
+  --dock-space: calc(108px + var(--bottom));
+}
+:root.dark {
+  color-scheme: dark;
+  --canvas: #091612;
+  --secondary: #192e27;
+  --surface: #13261f;
+  --elevated: #1b312a;
+  --ink: #f3faf6;
+  --subtle: #cfe5da;
+  --muted: #a6beb4;
+  --brand: #9df2c8;
+  --brand-alt: #7ddeba;
+  --interactive: #94efc4;
+  --accent: #79ddd8;
+  --selected: #1c4a37;
+  --disabled: #90a79e;
+  --border: #729589;
+  --separator: #2b443b;
+  --success: #8defb9;
+  --warning: #f7cc77;
+  --error: #ffa7ac;
+  --info: #92e6e2;
+  --focus: #7dffdd;
+  --track: #2c473e;
+  --graph: #86f3b3;
+  --graph2: #4dded1;
+  --gold: #f0c561;
+  --graph-fill: #48e795;
+  --gridline: #365349;
+  --glass-ambient: rgba(22, 46, 38, 0.83);
+  --glass: rgba(18, 40, 33, 0.94);
+  --glass-high: rgba(17, 36, 30, 0.97);
+  --glass-rule: #ffffff1f;
+  --highlight: #ffffff15;
+  --ambient:
+    radial-gradient(ellipse 100% 490px at 75% 0%, #123d30, transparent 89%),
+    linear-gradient(150deg, #0b2019, #081712 64%, #0d1e18);
+  --tile: linear-gradient(130deg, #245541, #173d30 70%, #164331);
+  --indicator: linear-gradient(145deg, #caffdb, #86edb7 67%, #7ce7c6);
+  --button: linear-gradient(140deg, #aff5cd, #7ce8b1 58%, #74dbbd);
+  --on-button: #073427;
+  --hero: linear-gradient(124deg, #0e372a, #154937 58%, #156548);
+  --shadow: 0 3px 16px #00000012, inset 0 1px #ffffff06;
+  --float: 0 10px 40px #0005;
+  --hero-shadow: 0 7px 22px #0003, inset 0 0 0 1px #ffffff17;
+  --veil: #010b09a6;
+}
+@media (max-width: 360px) {
+  :root {
+    --page: 12px;
+    --inset: 12px;
+    --headline: 1.57rem;
+    --title: 2rem;
+    --radius: 19px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fast: 0ms;
+    --switch: 0ms;
+    --sheet: 0ms;
+    --progress: 0ms;
+    --celebrate: 0ms;
+  }
+}
+:root.reduce {
+  --fast: 0ms;
+  --switch: 0ms;
+  --sheet: 0ms;
+  --progress: 0ms;
+  --celebrate: 0ms;
+}

@@ -20,7 +20,7 @@ export const logs = () =>
     .sort(byDate)
     .reverse();
 export const lib = (id) => db().exercises.find((e) => e.id === id);
-export const linked = (d) => db().sessions.find((s) => s.dayId === d?.id);
+export const linked = (d) => d && db().sessions.find((s) => s.dayId === d.id);
 export const fmt = (date, mode = 'short') =>
   local(date).toLocaleDateString(
     'en-US',
@@ -35,7 +35,7 @@ export const fmt = (date, mode = 'short') =>
 export const status = (d) =>
   linked(d)?.status || (d?.skipped ? 'skipped' : d?.type === 'rest' ? 'rest' : d ? 'planned' : '');
 export const symbols = {
-  draft: '▶',
+  draft: '▶︎',
   planned: '●',
   completed: '✓',
   partial: '◐',
@@ -45,21 +45,20 @@ export const symbols = {
 };
 export const states = (d) => symbols[status(d)] + ' ' + (status(d) === 'draft' ? 'active' : status(d));
 const paths = {
-  Today:
-    'M6 3v4M18 3v4M3 10h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M7 14h3v3H7z',
-  Plan: 'M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6M9 16h5',
-  History: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 3',
-  Progress: 'M4 20v-5h2v5zM11 20V9h2v11zM18 20V4h2v16z',
+  Today: 'M3 10 12 3l9 7v9a2 2 0 0 1-2 2h-5v-7h-4v7H5a2 2 0 0 1-2-2z',
+  Plan: 'M7 2v4m10-4v4M3 10h18M5 4h14q2 0 2 2v13q0 2-2 2H5q-2 0-2-2V6q0-2 2-2M8 14h1m3 0h1m3 0h.1M8 17h1m3 0h1',
+  History: 'M3 5v5h5M3.5 10A9 9 0 1 1 5 18M12 7v5l3 2',
+  Progress: 'M3 20V12h3v8zm7 0V8h3v12zm7 0V4h3v16z',
   More: 'M4 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2M12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2M20 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
   settings:
-    'M9.5 4 10 2h4l.5 2 2 .9 2.1-.8 2.4 3.4-1.5 1.9.4 2.1L22 13l-1.2 4-2.5.1-1.8 1.6.1 2.1-4.5 1.4-1.3-2-2.1-.6-2.3 1-3-3 1.1-2.2-.7-2.1L2 12l.9-4 2.4-.4 1.4-2-.1-1.5zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+    'M10 2h4l.7 2.3 2.1.9 2.2-1 2.8 3-1.2 2.2.9 2.2 1.5.7-.9 4-2.3.3-1.5 1.9.1 2.1-3.8 1.6-1.5-1.8h-2.3l-1.6 1.8-3.8-1.7.2-2.2-1.5-1.9-2.2-.3-.8-4 1.9-1 .7-2.1-1-2.2L6 4.1l2 1 1.6-.9zM15.7 12a3.7 3.7 0 1 1-7.4 0 3.7 3.7 0 1 1 7.4 0',
   back: 'm15 5-7 7 7 7',
   next: 'm9 5 7 7-7 7',
   plus: 'M12 4v16M4 12h16',
   close: 'M5 5l14 14M19 5 5 19',
-  check: 'm4 12 5 5L20 6',
-  timer: 'M9 2h6M12 2v3M18 7l2-2M21 14a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 14l4-4',
-  play: 'M6 3v18l14-9z',
+  check: 'm5 12 4.5 4.5L19 7',
+  timer: 'M9 2h6M12 2v3M18 7l2-2M20.5 13.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0M12 13.5l4-4',
+  play: 'M7 4.7v14.6L19 12z',
   gym: 'M1 12h2m18 0h2M3 8v8m18-8v8M6 5v14m12-14v14M6 12h12',
   pulse: 'M1 12h5l3-9 5 18 3-9h6',
   aim: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 12h.1',
@@ -67,9 +66,91 @@ const paths = {
   up: 'm5 15 7-7 7 7',
   down: 'm5 9 7 7 7-7',
   pause: 'M8 5v14m8-14v14',
+  arrow: 'M4 12h16m-7-7 7 7-7 7',
+  clock: 'M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
+  layers: 'm12 3 10 5-10 5L2 8zm-9 9 9 5 9-5M3 16l9 5 9-5',
+  volume: 'M6 9h12l3 12H3zM15 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  leaf: 'M5 18C1 9 10 6 20 3c1 11-1 20-12 17M3 22l12-12',
+  missed: 'M12 5v8m0 5v.2',
+  skip: 'M5 12h14',
+  split: 'M12 3v18M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
+  run: 'M17 4a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 1 1 3.6 0M4 10l4-4 5 2 3 4 5-1M13 8l-4 6 6 2 1 6M10 13l-4 5-5-1',
+  leg: 'M2 20h20M4 16l4 4m-4-4h7l7-12M4 12l3 4m4 0 2 4M20 4l-7 12M15 4l5 3',
+  press: 'M3 20h18M9 20V7h6v13m-7-5h8M5 10l-2-5h5M19 10l2-5h-5M3 11h4m10 0h4',
+  cable: 'M4 21h16M6 21V3h12v18M5 6h14M12 6v6m-5 2 5-2 5 2M9 18h6',
+  bench: 'M2 18h20M5 18V7l6 6h9m-9 0v5m8-5v5M3 5l7 6',
+  bike: 'M9 15a3.7 3.7 0 1 1-7.4 0 3.7 3.7 0 1 1 7.4 0M22 15a3.7 3.7 0 1 1-7.4 0 3.7 3.7 0 1 1 7.4 0M5 15l4-7h6l-4 7H5m6 0L7 5H5m13 10L14 4h3',
+  trophy: 'M7 3h10v6a5 5 0 0 1-10 0zM7 5H3q0 7 5 7m9-7h4q0 7-5 7m-4 2v6m-4 1h8',
+  scale: 'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M7 8q5-4 10 0l-2 4H9zM12 12l1-3',
+  save: 'M12 3v12m-5-5 5 5 5-5M3 14v5q0 2 2 2h14q2 0 2-2v-5',
+  list: 'M9 6h12M9 12h12M9 18h12M3 6h1m-1 6h1m-1 6h1',
+  filter:
+    'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0m6 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
 };
+export function movementGlyph(x) {
+  const name = x.name.toLowerCase();
+  const kind = name.includes('bike')
+    ? 'bike'
+    : x.modality === 'cardio'
+      ? 'run'
+      : /cable|pulldown|pushdown/.test(name)
+        ? 'cable'
+        : /leg press|leg extension/.test(name)
+          ? 'leg'
+          : /machine|pec deck/.test(name)
+            ? 'press'
+            : /row|leg curl|thrust/.test(name)
+              ? 'bench'
+              : x.modality.includes('mobility')
+                ? 'leaf'
+                : x.modality === 'weighted_reps'
+                  ? 'gym'
+                  : 'pulse';
+  return badge(kind);
+}
+export const badge = (n) => '<span class="glyph">' + icon(n) + '</span>';
+export function rings(ratios, label, center = '') {
+  return (
+    '<div class="rings"><svg aria-hidden="true" viewBox="0 0 112 112">' +
+    ratios
+      .map((ratio, i) => {
+        const size = ratios.length === 1 ? 48 : 51 - 11 * i;
+        return (
+          '<g class="ring r' +
+          i +
+          '" transform="rotate(-90 56 56)"><circle cx="56" cy="56" r="' +
+          size +
+          '"/>' +
+          (ratio > 0
+            ? '<circle class="arc" cx="56" cy="56" r="' +
+              size +
+              '" pathLength="100" stroke-dasharray="100" stroke-dashoffset="' +
+              (100 - 100 * Math.min(1, ratio)) +
+              '"/>'
+            : '') +
+          '</g>'
+        );
+      })
+      .join('') +
+    '</svg><div><b>' +
+    esc(center) +
+    '</b>' +
+    esc(label) +
+    '</div></div>'
+  );
+}
+export const empty = (symbol, name, note, action = '') =>
+  '<section class="card empty">' +
+  badge(symbol) +
+  '<h2>' +
+  esc(name) +
+  '</h2><p>' +
+  esc(note) +
+  '</p>' +
+  action +
+  '</section>';
 export const icon = (n) =>
-  `<svg aria-hidden="true" viewBox="0 0 24 24" fill="${n === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[n]}"/></svg>`;
+  `<svg aria-hidden="true" viewBox="0 0 24 24" fill="${n === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[n]}"/></svg>`;
 let serial = 0,
   handlers = new Map(),
   modalHandlers = new Map(),
@@ -92,7 +173,7 @@ export const link = (text, route, cls = '', aria = '') =>
 export const title = (text, extra = '', back = '') =>
   `<div class="titlebar">${back ? link(icon('back'), back, 'ico', 'Back') : ''}<h1 class="grow">${esc(text)}</h1>${extra}</div>`;
 export const section = (text, extra = '') =>
-  `<div class="between section"><h3>${esc(text)}</h3>${extra}</div>`;
+  `<div class="between section"><h2>${esc(text)}</h2>${extra}</div>`;
 export const card = (body) => '<section class="card">' + body + '</section>';
 export const list = (body) => '<div class="list">' + body + '</div>';
 export const sub = (v) => '<small>' + esc(v) + '</small>';
@@ -140,33 +221,61 @@ export function form(content, submit, fn, cls = 'primary') {
   return `<form ${bind((el) => fn(Object.fromEntries(new FormData(el)), el), 'submit')}>${content}<div class="error" role="alert"></div><button class="${cls} wide" type="submit">${esc(submit)}</button></form>`;
 }
 export const dialog = $('dialog');
-let previousFocus;
+let previousFocus,
+  changed = false;
+function cancelSheet() {
+  if (changed && $('form', dialog)) {
+    const prompt = $('#discard', dialog);
+    prompt.hidden = false;
+    $('.sheetBody', dialog).inert = true;
+    $('#keep', dialog).focus();
+    return;
+  }
+  close();
+}
+dialog.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  cancelSheet();
+});
+dialog.addEventListener('input', (e) => {
+  if (e.target.closest('form')) changed = true;
+});
 export function sheet(name, body) {
   if (!dialog.open) previousFocus = document.activeElement;
   modalHandlers.clear();
   modal = true;
+  changed = false;
   try {
     dialog.innerHTML =
-      '<div class="titlebar"><h2 id="sheet-title">' +
+      '<div class="handle" aria-hidden="true"></div><div class="titlebar"><h2 id="sheet-title">' +
       esc(name) +
       '</h2>' +
-      ib('close', 'Cancel', close) +
-      '</div><div role="alert" id="sheet-error" class="error"></div>' +
+      ib('close', 'Cancel', cancelSheet) +
+      '</div><div hidden id="discard" role="alert"><p>Discard unsaved changes?</p><div class="actions"><button type="button" id="keep" class="primary">Keep editing</button><button type="button" id="lose" class="danger">Discard</button></div></div><div class="sheetBody"><div role="alert" id="sheet-error" class="error"></div>' +
       body() +
-      btn('Cancel', close, 'wide');
+      btn('Cancel', cancelSheet, 'wide') +
+      '</div>';
   } finally {
     modal = false;
   }
+  $('#keep', dialog).onclick = () => {
+    $('#discard', dialog).hidden = true;
+    $('.sheetBody', dialog).inert = false;
+    $('.titlebar button', dialog).focus();
+  };
+  $('#lose', dialog).onclick = close;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
-  $('button', dialog)?.focus({ preventScroll: true });
+  $('button', dialog).focus({ preventScroll: true });
 }
 export function close() {
   if (dialog.open) {
+    changed = false;
     dialog.close();
     previousFocus?.focus({ preventScroll: true });
   }
 }
+export const dirtySheet = () => dialog.open && changed;
 export const confirmAction = (name, msg, fn, label = 'Confirm') =>
   sheet(
     name,
@@ -263,14 +372,92 @@ export async function commit(msg, route) {
   }
 }
 export function theme() {
+  const targetDark =
+    config().theme === 'dark' ||
+    (config().theme === 'system' && matchMedia('(prefers-color-scheme:dark)').matches);
+  if (targetDark !== document.documentElement.classList.contains('dark')) {
+    document.documentElement.classList.add('switching');
+    setTimeout(() => document.documentElement.classList.remove('switching'), 250);
+  }
   document.documentElement.classList.toggle(
     'dark',
     config().theme === 'dark' ||
       (config().theme === 'system' && matchMedia('(prefers-color-scheme:dark)').matches),
   );
   document.documentElement.classList.toggle('reduce', config().motion);
+  document.documentElement.classList.toggle('opaque', !!config().opaque);
+  const isDark = document.documentElement.classList.contains('dark');
+  $('meta[name=theme-color]').content = isDark ? '#0b2019' : '#f3f8f6';
+  try {
+    localStorage.setItem(
+      'appearance:' + location.pathname.replace(/index\.html$/, ''),
+      JSON.stringify({ theme: config().theme, opaque: !!config().opaque, motion: config().motion }),
+    );
+  } catch {}
 }
 export const current = () => location.hash.slice(1) || 'today';
+const labels = ['Today', 'Plan', 'History', 'Progress', 'More'];
+const destinations = {};
+const groups = {
+  day: 'plan',
+  edit: 'plan',
+  programs: 'plan',
+  routine: 'plan',
+  session: 'history',
+  revise: 'history',
+  exercise: 'more',
+  library: 'more',
+  settings: 'more',
+  backup: 'more',
+  metrics: 'progress',
+};
+export function toolsBar(s) {
+  const dock = $('#minibar');
+  if (!dock) return;
+  dock.querySelectorAll('[data-click]').forEach((b) => handlers.delete(+b.dataset.click));
+  dock.innerHTML =
+    s && current() === 'active'
+      ? A.toolbar(s)
+      : s
+        ? link(
+            icon('timer') +
+              '<span class="grow left">' +
+              esc(s.title) +
+              '</span><b data-elapsed></b> Resume ' +
+              icon('next'),
+            'active',
+            'resume',
+          )
+        : '';
+  document.body.classList.toggle('resting', !!s?.rest && current() === 'active');
+}
+function navigation(page, s) {
+  const tab = Object.hasOwn(groups, page)
+    ? groups[page]
+    : labels.some((n) => n.toLowerCase() === page)
+      ? page
+      : 'today';
+  const live = page === 'active' && s;
+  const footer = $('footer');
+  if (!$('nav', footer))
+    footer.innerHTML =
+      '<div id="minibar"></div><nav class="frost" aria-label="Main">' +
+      labels.map((n) => '<a href="#' + n.toLowerCase() + '">' + icon(n) + n + '</a>').join('') +
+      '</nav>';
+  const nav = $('nav', footer);
+  nav.hidden = !!live;
+  if (['today', 'plan'].includes(page)) destinations[page] = current();
+  nav.querySelectorAll('a').forEach((a, i) => {
+    const t = labels[i].toLowerCase();
+    if (tab === t) {
+      a.setAttribute('aria-current', 'page');
+      nav.dataset.index = i;
+    } else a.removeAttribute('aria-current');
+    a.setAttribute('href', '#' + (t === tab ? t : destinations[t] || t));
+  });
+  toolsBar(s);
+}
+history.scrollRestoration = 'manual';
 export function render(nav = false) {
   if (!db()) return;
   const path = current(),
@@ -285,72 +472,61 @@ export function render(nav = false) {
   const opened = nav ? [] : [...document.querySelectorAll('main details')].map((e) => e.open);
   handlers.clear();
   const app = $('#app');
-  const live = page === 'active' && s;
   document.body.classList.toggle('active', !!s);
-  const fn = Object.hasOwn(A.renderers, page) ? A.renderers[page] : A.renderers.today;
-  app.innerHTML = fn(id, arg) || notice('This item is no longer available.') + link('Today', 'today');
+  document.body.classList.toggle('logging', !!s && page === 'active');
+  const known = Object.hasOwn(A.renderers, page);
+  app.dataset.view = known ? page : 'today';
+  const fn = known ? A.renderers[page] : A.renderers.today;
+  const html =
+    fn(id, arg) ||
+    empty('info', 'Item unavailable', 'This item may have moved.', link('Today', 'today'));
+  const tabFocus = !nav && document.activeElement?.closest('.tabs');
+  let focusKey;
+  if (!nav && app.contains(document.activeElement))
+    focusKey = document.activeElement.getAttribute('aria-label');
+  app.innerHTML = html;
+  app
+    .querySelectorAll('.tabs button,.week button,.month button')
+    .forEach((e) => e.setAttribute('aria-pressed', e.classList.contains('selected')));
   A.afterRender?.();
   if (!nav)
     app.querySelectorAll('details').forEach((e, i) => {
       if (opened[i]) e.open = true;
     });
-  const names = ['Today', 'Plan', 'History', 'Progress', 'More'];
-  const tab =
-    {
-      day: 'plan',
-      edit: 'plan',
-      programs: 'plan',
-      routine: 'plan',
-      session: 'history',
-      revise: 'history',
-      exercise: 'more',
-      library: 'more',
-      settings: 'more',
-      backup: 'more',
-      metrics: 'progress',
-    }[page] || page;
-  $('footer').innerHTML = live
-    ? A.toolbar(s)
-    : (s
-        ? link(
-            '<span class="grow left">' +
-              esc(s.title) +
-              '</span><b data-elapsed></b> Resume ' +
-              icon('next'),
-            'active',
-            'resume',
-          )
-        : '') +
-      '<nav aria-label="Main">' +
-      names
-        .map(
-          (n) =>
-            `<a href="#${n.toLowerCase()}" ${tab === n.toLowerCase() ? 'aria-current="page"' : ''}>${icon(n) + n}</a>`,
-        )
-        .join('') +
-      '</nav>';
+  navigation(page, s);
   if (nav) {
+    document.title = ($('h1', app)?.textContent || 'Workout') + ' · Personal Fitness 2027';
     app.classList.remove('enter');
     void app.offsetWidth;
     app.classList.add('enter');
     scrollTo(0, A.scroll[path] || 0);
-    const chosen = $('.week .selected');
-    if (chosen)
-      chosen.parentElement.scrollLeft =
-        chosen.offsetLeft - chosen.parentElement.offsetLeft - chosen.parentElement.clientWidth / 2;
+    app.focus({ preventScroll: true });
+  } else if (tabFocus) {
+    app.querySelector('.tabs .selected')?.focus({ preventScroll: true });
+  } else if (focusKey) {
+    app.querySelector('[aria-label="' + CSS.escape(focusKey) + '"]')?.focus({ preventScroll: true });
+  }
+  for (const selected of app.querySelectorAll('.tabs .selected,.week .selected')) {
+    const parent = selected.parentElement;
+    parent.scrollLeft = selected.offsetLeft - parent.clientWidth / 2 + selected.offsetWidth / 2;
   }
   tick();
 }
 export function tick() {
   const s = draft();
   if (!s) return;
-  document.querySelectorAll('[data-elapsed]').forEach((e) => (e.textContent = clock(elapsed(s), true)));
+  document.querySelectorAll('[data-elapsed]').forEach((e) => {
+    const value = clock(elapsed(s), true);
+    if (e.textContent !== value) e.textContent = value;
+  });
   if (s.timer)
     document
       .querySelectorAll('[data-counted]')
       .forEach((e) => (e.textContent = clock(counted(s.timer) / 1000)));
   if (s.rest) {
     const ms = remaining(s.rest);
+    const meter = $('[data-rest-meter]');
+    if (meter) meter.value = Math.min(s.rest.seconds * 1000, ms);
     document
       .querySelectorAll('[data-rest]')
       .forEach((e) => (e.textContent = ms ? clock(Math.ceil(ms / 1000)) : 'Rest complete'));

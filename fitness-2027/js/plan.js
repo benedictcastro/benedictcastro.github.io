@@ -1,3 +1,4 @@
+import { movementGlyph, badge, rings, empty } from './ui.js';
 import {
   uid,
   clone,
@@ -95,9 +96,8 @@ export function preview(d) {
     d.exercises
       .map((x, i) =>
         btn(
-          '<span class="idx">' +
-            (i + 1) +
-            '</span><span class="grow"><strong>' +
+          movementGlyph(x) +
+            '<span class="grow"><strong>' +
             esc(x.name) +
             '</strong>' +
             sub(x.sourceMuscles) +
@@ -109,9 +109,11 @@ export function preview(d) {
             sheet(
               x.name,
               () =>
+                '<div class="row">' +
+                movementGlyph(x) +
                 '<p>' +
                 esc(x.sourceMuscles) +
-                '</p>' +
+                '</p></div>' +
                 card('<b>' + esc(prescription(x)) + '</b><p>' + esc(x.notes) + '</p>') +
                 '<p>' +
                 esc(lib(x.exerciseId).instructions) +
@@ -134,20 +136,29 @@ const rough = (d) =>
       ) +
       d.exercises.length,
   );
-function facts(d) {
-  return (
-    '<div class="facts"><span>' +
-    icon('gym') +
-    d.exercises.length +
-    ' exercises</span><span>' +
-    icon('pulse') +
-    number(cardio(d)) +
-    ' min cardio</span>' +
-    (d.rirMin === null ? '' : '<span>' + icon('aim') + 'RIR ' + range(d.rirMin, d.rirMax) + '</span>') +
-    '</div>'
-  );
+const targets = (d) =>
+  [
+    ...new Set(
+      d.exercises
+        .filter((x) => x.modality !== 'cardio')
+        .map((x) => lib(x.exerciseId)?.primary)
+        .filter(Boolean),
+    ),
+  ].join(' · ');
+function estimate(d) {
+  return d.exercises.length
+    ? '<div class="facts"><span>' +
+        icon('gym') +
+        d.exercises.length +
+        (d.exercises.length === 1 ? ' exercise' : ' exercises') +
+        '</span><span>' +
+        icon('clock') +
+        '~' +
+        rough(d) +
+        ' min</span></div>'
+    : '';
 }
-export function sessionLink(s) {
+function sessionLink(s) {
   return link(
     '<span class="grow"><strong>' +
       esc(s.title) +
@@ -158,39 +169,94 @@ export function sessionLink(s) {
     'session/' + s.id,
   );
 }
-function dayBody(d, detail = false) {
+const stateName = (d) =>
+  d && status(d) === 'planned' && d.date < now()
+    ? 'Overdue'
+    : {
+        planned: d?.type === 'cardio' ? 'Cardio' : 'Scheduled',
+        draft: 'In progress',
+        completed: 'Completed',
+        partial: 'Partial',
+        rest: 'Recovery',
+        skipped: 'Skipped',
+      }[status(d)] || 'Unscheduled';
+const symbol = (d) =>
+  ({
+    draft: 'play',
+    completed: 'check',
+    partial: 'split',
+    skipped: 'skip',
+    rest: 'leaf',
+    planned: d?.date < now() ? 'missed' : d?.type === 'cardio' ? 'run' : 'gym',
+  })[status(d)] || '';
+function hero(d, next = false) {
   const s = linked(d),
-    over = d.date < now() && status(d) === 'planned';
-  const head =
-    (detail || over || s || d.skipped
-      ? '<p class="status">' + (over ? 'Overdue · ' : '') + states(d) + '</p>'
-      : '') +
-    '<h2 class="heroTitle">' +
-    esc(d.title) +
-    '</h2>';
-  if (d.type === 'rest')
-    return (
-      head +
-      card(
-        '<p>' +
-          esc(d.notes || 'Rest today. Gentle movement is optional.') +
-          '</p>' +
-          btn('Start empty workout', () => A.start(), 'outline wide'),
-      )
-    );
+    w = week(program(), d.date),
+    isRest = d.type === 'rest',
+    over = stateName(d) === 'Overdue';
+  const tag = next ? 'Up next · ' + fmt(d.date, 'year') : (w > 0 ? 'Week ' + w + ' · ' : '') + d.phase;
+  const action = next
+    ? link('View workout ' + icon('arrow'), 'day/' + d.id, 'heroButton')
+    : s
+      ? link(
+          s.status === 'draft' ? icon('play') + 'Resume workout' : 'View session ' + icon('arrow'),
+          s.status === 'draft' ? 'active' : 'session/' + s.id,
+          'heroButton',
+        )
+      : isRest
+        ? link('View plan ' + icon('arrow'), 'plan/' + d.date, 'heroButton')
+        : d.skipped
+          ? link('Review day', 'day/' + d.id, 'heroButton')
+          : draft()
+            ? link(icon('play') + 'Resume workout', 'active', 'heroButton')
+            : btn(icon('play') + 'Start workout', () => A.start(d, true), 'heroButton');
   return (
-    head +
-    facts(d) +
-    (d.skipped
-      ? notice('Skipped · ' + esc(d.skipped))
-      : s
-        ? s.status === 'draft'
-          ? link('Resume workout', 'active', 'primary wide')
-          : list(sessionLink(s))
-        : btn(icon('play') + 'Start workout', () => A.start(d, true), 'start wide')) +
-    (over ? btn('Reschedule', () => transfer(d, 'move'), 'outline wide') : '') +
+    '<section class="hero ' +
+    (isRest ? 'restDay' : d.type) +
+    '"><div class="eyeline">' +
+    icon('Plan') +
+    esc(tag) +
+    '</div><h2>' +
+    esc(d.title) +
+    '</h2>' +
+    (s && !next ? '<div class="sessionState">' + icon(symbol(d)) + stateName(d) + '</div>' : '') +
+    (isRest ? '<p>Gentle movement is optional.</p>' : estimate(d)) +
+    action +
+    '</section>' +
+    (over && !next
+      ? notice(
+          '<div class="between"><b>Overdue</b>' +
+            btn('Reschedule', () => transfer(d, 'move'), 'outline') +
+            '</div>',
+        )
+      : '') +
+    (d.skipped && !next ? notice('Skipped · ' + esc(d.skipped)) : '')
+  );
+}
+function trainingInfo(d, fromToday = false) {
+  if (!d) return '';
+  if (d.type === 'rest')
+    return card(
+      '<h3>Recovery</h3><p>' +
+        esc(d.notes || 'Rest and recharge today.') +
+        '</p>' +
+        btn('Start empty workout', () => A.start(), 'outline wide'),
+    );
+  const meta = [
+    total(d) + ' sets',
+    d.rirMin === null ? '' : 'RIR ' + range(d.rirMin, d.rirMax),
+    cardio(d) ? number(cardio(d)) + ' min cardio' : '',
+  ].filter(Boolean);
+  return (
+    section(
+      'Exercises',
+      fromToday ? link('Plan day' + icon('next'), 'day/' + d.id, 'small') : badge(symbol(d)),
+    ) +
+    '<div class="targets">' +
+    esc(meta.join(' · ')) +
+    sub(targets(d)) +
+    '</div>' +
     preview(d) +
-    sub('About ' + rough(d) + ' min including transitions. Tap any movement for rest and technique.') +
     (d.notes ? '<p>' + esc(d.notes) + '</p>' : '') +
     details(
       'Training guidance & rest',
@@ -204,101 +270,173 @@ function dayBody(d, detail = false) {
     )
   );
 }
-function todayView(route) {
-  const date = validDate(route) ? route : now(),
-    d = on(date),
-    p = program(),
-    ds = days();
-  const base = shift(date, -(((diff(date, p.startDate) % 7) + 7) % 7)),
-    w = week(p, date);
-  const next = ds.find((t) => t.date > date && status(t) === 'planned');
-  const ref = d || next || ds.at(-1),
-    a = adherence(ds, db().sessions);
-  const weekDays = ds.filter((t) => week(p, t.date) === w);
-  const actual = stats(logs().filter((s) => s.date >= base && s.date <= shift(base, 6)));
-  const goto = (k) => go(k === now() ? 'today' : 'today/' + k);
-  const last = logs()[0];
-  const overdue = ds.filter((t) => t.date < now() && t !== d && status(t) === 'planned').reverse();
+function dayBody(d) {
   return (
-    title(date === now() ? 'Today' : 'Training', link(icon('settings'), 'settings', 'ico', 'Settings')) +
-    '<div class="between navdate">' +
-    ib('back', 'Previous date', () => goto(shift(date, -1))) +
-    btn(fmt(date, 'full'), () =>
-      sheet(
-        'Go to date',
-        () =>
-          form(field('Workout date', 'date', date, 'date', 'required'), 'View day', (v) =>
-            goto(v.date),
-          ) + link('Back to today', 'today', 'wide'),
-      ),
-    ) +
-    ib('next', 'Next date', () => goto(shift(date, 1))) +
-    '</div>' +
-    '<div class="week">' +
+    (linked(d) ? '' : '<div class="dayState">' + icon(symbol(d)) + stateName(d) + '</div>') +
+    hero(d) +
+    trainingInfo(d)
+  );
+}
+function strip(date, base, choose) {
+  return (
+    '<div class="week" role="group" aria-label="Select training day">' +
     Array.from({ length: 7 }, (_, i) => {
       const k = shift(base, i),
-        day = on(k);
+        d = on(k),
+        mark = symbol(d),
+        today = k === now();
       return btn(
-        local(k).toLocaleDateString('en-US', { weekday: 'short' }) +
-          '<b>' +
+        '<span>' +
+          local(k).toLocaleDateString('en-US', { weekday: 'short' }) +
+          '</span><b>' +
           local(k).getDate() +
           '</b><i>' +
-          symbols[status(day)] +
+          (mark ? icon(mark) : '') +
           '</i>',
-        () => goto(k),
-        date === k ? 'selected' : '',
-        fmt(k) + ' ' + states(day),
+        () => choose(k),
+        [
+          today ? 'present' : '',
+          k === date ? 'selected' : '',
+          stateName(d) === 'Overdue' ? 'late' : '',
+        ].join(' '),
+        (today ? 'Today, ' : '') + fmt(k, 'year') + ' · ' + stateName(d),
       );
     }).join('') +
+    '</div>'
+  );
+}
+function summary(ds, base, all) {
+  const a = adherence(ds, db().sessions),
+    actual = stats(
+      logs().filter((s) =>
+        all ? s.programId === program().id : s.date >= base && s.date <= shift(base, 6),
+      ),
+    );
+  const groups = [
+    ['Workouts', a.done, a.target],
+    ['Strength sets', actual.sets, sum(ds, workCount)],
+    ['Cardio', actual.cardio, sum(ds, cardio), ' min'],
+  ];
+  const pct = a.target ? Math.round((a.done * 100) / a.target) + '%' : '—';
+  return (
+    section(
+      all
+        ? 'Program progress'
+        : base <= now() && shift(base, 6) >= now()
+          ? 'This week'
+          : fmt(base) + ' – ' + fmt(shift(base, 6)),
+      link('View progress' + icon('next'), 'progress', 'small'),
+    ) +
+    '<section class="card summary">' +
+    rings(
+      groups.map(([, n, t]) => (t ? n / t : 0)),
+      'done',
+      pct,
+    ) +
+    '<div class="grow">' +
+    groups
+      .map(
+        ([name, n, t, unit = ''], i) =>
+          '<div class="legend r' +
+          i +
+          '"><i></i><span>' +
+          name +
+          '</span><b>' +
+          number(n) +
+          '<em> / ' +
+          number(t) +
+          unit +
+          '</em></b></div>',
+      )
+      .join('') +
+    '</div></section>'
+  );
+}
+function todayView(route) {
+  const date = validDate(route) ? route : now(),
+    ds = days(),
+    p = program(),
+    d = on(date);
+  const w = week(p, date),
+    base = shift(p.startDate, (w - 1) * 7),
+    wd = ds.filter((t) => week(p, t.date) === w);
+  const next = ds.find((t) => t.date > date && status(t) === 'planned'),
+    last = logs()[0],
+    a = adherence(ds, db().sessions);
+  const overdue = ds.filter((t) => t.date < now() && t !== d && status(t) === 'planned').reverse();
+  const choose = (k) => go(k === now() ? 'today' : 'today/' + k);
+  const dateLabel = local(date).toLocaleDateString('en-US', {
+    month: config().dateStyle,
+    weekday: 'long',
+    day: 'numeric',
+    ...(date.slice(0, 4) !== now().slice(0, 4) ? { year: 'numeric' } : {}),
+  });
+  return (
+    '<header class="todayTop"><div class="grow"><h1>' +
+    (date === now() ? 'Today' : 'Training') +
+    '</h1>' +
+    btn(
+      esc(dateLabel) + icon('down'),
+      () =>
+        sheet(
+          'Training date',
+          () =>
+            monthGrid(
+              date,
+              (k) => [symbols[status(on(k))], states(on(k))],
+              choose,
+              (t) => choose(key(t)),
+            ) +
+            form(field('Go to date', 'date', date, 'date', 'required'), 'View day', (v) =>
+              choose(v.date),
+            ) +
+            btn('Back to today', () => choose(now()), 'wide'),
+        ),
+      'dateButton',
+    ) +
     '</div>' +
-    '<section class="landscape"><b>' +
-    (d
-      ? w > 0
-        ? 'Week ' + w + ' of ' + weeks(p)
-        : 'Earlier session'
-      : next
-        ? 'Next · ' + fmt(next.date, 'year')
-        : 'Last plan · ' + fmt(ref.date, 'year')) +
-    '</b><h2>' +
-    esc(ref.phase) +
-    '</h2><progress aria-label="Program completion" max="' +
-    Math.max(a.target, 1) +
-    '" value="' +
-    a.done +
-    '"></progress><small>' +
-    a.done +
-    ' / ' +
-    a.target +
-    ' sessions</small></section>' +
-    (d
-      ? dayBody(d) + link('View plan day' + icon('next'), 'day/' + d.id, 'wide')
-      : '<h2>No workout scheduled</h2>' +
-        (next
-          ? list(agenda(next))
-          : sub('You’re outside the schedule. Open Plan to extend or move it.')) +
-        btn(icon('plus') + 'Start empty workout', () => A.start(), 'start wide') +
-        actions(
-          link('View plan', 'plan'),
-          btn('Change start date', () => shiftDialog(p)),
+    link(icon('settings'), 'settings', 'ico ambient', 'Settings') +
+    '</header>' +
+    strip(date, base, choose) +
+    (!d ? '<p class="noneToday">No workout scheduled' + (date === now() ? ' today' : '') + '</p>' : '') +
+    (d || next
+      ? hero(d || next, !d)
+      : empty(
+          'Plan',
+          'No upcoming dates',
+          'Extend the program or change its start date.',
+          link('View plan', 'plan', 'primary'),
         )) +
-    section('This training week', link(fmt(base) + ' – ' + fmt(shift(base, 6)), 'plan/' + base)) +
-    metric([
-      [
-        'Lifting days · logged / plan',
-        actual.lifts + ' / ' + weekDays.filter((t) => t.type === 'lifting').length,
-      ],
-      ['Cardio min · logged / plan', number(actual.cardio) + ' / ' + number(sum(weekDays, cardio))],
-    ]) +
+    (!d
+      ? actions(
+          btn('Start empty workout', () => A.start(), 'soft'),
+          btn('Change start date', () => shiftDialog(p)),
+        )
+      : '') +
+    summary(wd.length ? wd : ds, base, !wd.length) +
+    (d ? trainingInfo(d, true) : next ? section('Next session') + list(agenda(next)) : '') +
+    (d && next ? section('Up next') + list(agenda(next)) : '') +
+    (last ? section('Last session') + list(sessionLink(last)) : '') +
     (date === now() && overdue.length
       ? details(
           'Overdue · ' + overdue.length,
           sub('Open a day to train, move or skip it.') + list(overdue.map(agenda).join('')),
         )
       : '') +
-    (d && next ? section('Up next') + list(agenda(next)) : '') +
-    (last ? section('Last session') + list(sessionLink(last)) : '') +
+    section('Your program', link('View plan' + icon('next'), 'plan', 'small')) +
+    card(
+      '<h3>' +
+        esc(p.title) +
+        '</h3>' +
+        sub(a.done + ' / ' + a.target + ' sessions · ' + weeks(p) + ' weeks') +
+        '<progress aria-label="Program completion" max="' +
+        Math.max(1, a.target) +
+        '" value="' +
+        a.done +
+        '"></progress>',
+    ) +
     actions(
-      btn('Empty workout', () => A.start(), 'outline'),
+      d && d.type !== 'rest' ? btn('Start empty workout', () => A.start(), 'outline') : '',
       link('Saved routines', 'programs', 'outline'),
     ) +
     (date !== now() ? link('Back to today', 'today', 'wide') : '') +
@@ -307,18 +445,84 @@ function todayView(route) {
 }
 function agenda(d) {
   return link(
-    '<span class="grow"><strong>' +
+    '<div class="dayStamp">' +
+      local(d.date).toLocaleDateString('en-US', { weekday: 'short' }) +
+      '<b>' +
+      local(d.date).getDate() +
+      '</b></div><span class="grow"><strong>' +
       esc(d.title) +
       '</strong>' +
-      sub(fmt(d.date, 'year') + ' · ' + states(d)) +
-      (d.type === 'rest' ? '' : sub(total(d) + ' sets · ' + number(cardio(d)) + ' min cardio')) +
+      sub(fmt(d.date, 'year') + ' · ' + stateName(d)) +
+      (d.type === 'rest'
+        ? ''
+        : sub(
+            d.exercises.length +
+              ' exercises · ' +
+              total(d) +
+              ' sets · ' +
+              number(cardio(d)) +
+              ' min cardio',
+          )) +
       '</span>' +
       icon('next'),
     'day/' + d.id,
   );
 }
 let query = '',
-  month = false;
+  month = false,
+  overview = false;
+function roadmap(ds, p, nav) {
+  return [...new Set(ds.map((d) => d.phase))]
+    .map(
+      (name) =>
+        section(name) +
+        list(
+          [...new Set(ds.filter((t) => t.phase === name).map((t) => week(p, t.date)))]
+            .map((n) => {
+              const span = ds.filter((t) => week(p, t.date) === n && t.phase === name);
+              const a = adherence(span, db().sessions);
+              return btn(
+                '<span class="grow"><b>Week ' +
+                  n +
+                  '</b>' +
+                  sub(
+                    fmt(span[0].date) +
+                      ' – ' +
+                      fmt(span.at(-1).date) +
+                      ' · ' +
+                      number(sum(span, cardio)) +
+                      ' min cardio',
+                  ) +
+                  '</span>' +
+                  a.done +
+                  ' / ' +
+                  a.target +
+                  icon('next'),
+                () => {
+                  overview = false;
+                  nav(span[0].date);
+                },
+              );
+            })
+            .join(''),
+        ),
+    )
+    .join('');
+}
+function planBar(ds) {
+  const a = adherence(ds, db().sessions);
+  return (
+    '<progress aria-label="Plan progress" value="' +
+    a.done +
+    '" max="' +
+    Math.max(1, a.target) +
+    '"></progress><span>' +
+    a.done +
+    ' / ' +
+    a.target +
+    ' sessions</span>'
+  );
+}
 function planView(id) {
   const p = program(),
     date = validDate(id) ? id : firstDate(),
@@ -331,104 +535,114 @@ function planView(id) {
   const nav = (k) => go('plan/' + k);
   return (
     title('Plan', link('Programs' + icon('next'), 'programs')) +
-    '<h3>' +
+    '<section class="planHero"><div class="eyeline">' +
+    icon('layers') +
+    weeks(p) +
+    ' weeks · ' +
+    esc(on(date)?.phase || 'Training') +
+    '</div><h2>' +
     esc(p.title) +
-    '</h3>' +
-    sub(p.goals) +
+    '</h2>' +
+    (p.goals ? '<p>' + esc(p.goals) + '</p>' : '') +
+    planBar(ds) +
+    '</section>' +
     '<div class="tabs">' +
-    ['Week', 'Month', 'Search']
+    ['Week', 'Month', 'Search', 'Overview']
       .map((t, i) =>
         btn(
           t,
           () => {
             month = i === 1;
+            overview = i === 3;
             query = i === 2 ? ' ' : '';
             render();
           },
-          (query ? 2 : month ? 1 : 0) === i ? 'selected' : '',
+          (overview ? 3 : query ? 2 : month ? 1 : 0) === i ? 'selected' : '',
         ),
       )
       .join('') +
     '</div>' +
-    (query
-      ? form(
-          field('Exercise, muscle, equipment, date or phase', 'q', query.trim(), 'search'),
-          'Search plan',
-          (v) => {
-            query = v.q || ' ';
-            render();
-          },
-        ) +
-        list(
-          ds
-            .filter((d) =>
-              [
-                d.title,
-                d.date,
-                d.phase,
-                ...d.exercises.flatMap((x) => [
-                  x.name,
-                  x.sourceMuscles,
-                  lib(x.exerciseId).equipment,
-                  lib(x.exerciseId).primary,
+    (overview
+      ? roadmap(ds, p, nav)
+      : query
+        ? form(
+            field('Exercise, muscle, equipment, date or phase', 'q', query.trim(), 'search'),
+            'Search plan',
+            (v) => {
+              query = v.q || ' ';
+              render();
+            },
+          ) +
+          list(
+            ds
+              .filter((d) =>
+                [
+                  d.title,
+                  d.date,
+                  d.phase,
+                  ...d.exercises.flatMap((x) => [
+                    x.name,
+                    x.sourceMuscles,
+                    lib(x.exerciseId).equipment,
+                    lib(x.exerciseId).primary,
+                  ]),
+                ]
+                  .join(' ')
+                  .toLowerCase()
+                  .includes(query.trim().toLowerCase()),
+              )
+              .map(agenda)
+              .join('') || '<p>No matches.</p>',
+          )
+        : (month
+            ? monthGrid(
+                date,
+                (k) => [symbols[status(on(k))], states(on(k))],
+                (k) => (on(k) ? go('day/' + on(k).id) : newDay(k)),
+                (t) => nav(key(t)),
+              ) + sub('● Planned   ▶︎ Active   ✓ Completed   ◐ Partial   – Skipped   R Rest')
+            : '') +
+          grid(
+            select(
+              'Phase',
+              'phase',
+              phases,
+              on(date)?.phase,
+              bind((el) => nav(ds.find((d) => d.phase === el.value).date), 'change'),
+            ),
+            select(
+              'Training week',
+              'week',
+              [...new Set([...ds.map((d) => week(p, d.date)), w])]
+                .sort((a, b) => a - b)
+                .map((n) => [
+                  n,
+                  (n < 1 ? 'Earlier' : n > all ? 'Later' : 'Week ' + n) +
+                    ' · ' +
+                    fmt(shift(p.startDate, (n - 1) * 7)),
                 ]),
-              ]
-                .join(' ')
-                .toLowerCase()
-                .includes(query.trim().toLowerCase()),
-            )
-            .map(agenda)
-            .join('') || '<p>No matches.</p>',
-        )
-      : (month
-          ? monthGrid(
-              date,
-              (k) => [symbols[status(on(k))], states(on(k))],
-              (k) => (on(k) ? go('day/' + on(k).id) : newDay(k)),
-              (t) => nav(key(t)),
-            ) + sub('● Planned   ▶ Active   ✓ Completed   ◐ Partial   – Skipped   R Rest')
-          : '') +
-        grid(
-          select(
-            'Phase',
-            'phase',
-            phases,
-            on(date)?.phase,
-            bind((el) => nav(ds.find((d) => d.phase === el.value).date), 'change'),
-          ),
-          select(
-            'Training week',
-            'week',
-            [...new Set([...ds.map((d) => week(p, d.date)), w])]
-              .sort((a, b) => a - b)
-              .map((n) => [
-                n,
-                (n < 1 ? 'Earlier' : n > all ? 'Later' : 'Week ' + n) +
-                  ' · ' +
-                  fmt(shift(p.startDate, (n - 1) * 7)),
-              ]),
-            w,
-            bind((el) => nav(shift(p.startDate, (+el.value - 1) * 7)), 'change'),
-          ),
-        ) +
-        '<div class="navdate between">' +
-        ib('back', 'Previous week', () => nav(shift(base, -7))) +
-        '<div>' +
-        (w < 1 ? 'Before program' : w > all ? 'After program' : 'Week ' + w + ' of ' + all) +
-        sub(fmt(base) + ' – ' + fmt(shift(base, 6), 'year')) +
-        '</div>' +
-        ib('next', 'Next week', () => nav(shift(base, 7))) +
-        '</div>' +
-        list(weekDates.map(agenda).join('') || '<p>No dates in this week.</p>') +
-        actions(
-          btn('Add date', () => newDay(date), 'outline'),
-          weekDates.length ? btn('Repeat week', () => repeat(p, weekDates, base), 'outline') : '',
-        ) +
-        actions(
-          btn('Edit phase', () => phaseEdit(p, weekDates[0] || ds[0])),
-          btn('Duration', () => duration(p)),
-          btn('Shift start', () => shiftDialog(p)),
-        ))
+              w,
+              bind((el) => nav(shift(p.startDate, (+el.value - 1) * 7)), 'change'),
+            ),
+          ) +
+          '<div class="navdate between">' +
+          ib('back', 'Previous week', () => nav(shift(base, -7))) +
+          '<div>' +
+          (w < 1 ? 'Before program' : w > all ? 'After program' : 'Week ' + w + ' of ' + all) +
+          sub(fmt(base) + ' – ' + fmt(shift(base, 6), 'year')) +
+          '</div>' +
+          ib('next', 'Next week', () => nav(shift(base, 7))) +
+          '</div>' +
+          list(weekDates.map(agenda).join('') || '<p>No dates in this week.</p>') +
+          actions(
+            btn('Add date', () => newDay(date), 'outline'),
+            weekDates.length ? btn('Repeat week', () => repeat(p, weekDates, base), 'outline') : '',
+          ) +
+          actions(
+            btn('Edit phase', () => phaseEdit(p, weekDates[0] || ds[0])),
+            btn('Duration', () => duration(p)),
+            btn('Shift start', () => shiftDialog(p)),
+          ))
   );
 }
 function dayView(id) {
@@ -447,7 +661,7 @@ function dayView(id) {
         (week(program(), d.date) > 0 ? ' · Week ' + week(program(), d.date) : ' · Earlier date'),
     ) +
     (d.date !== d.originalDate ? sub('Originally ' + fmt(d.originalDate, 'year')) : '') +
-    dayBody(d, true) +
+    dayBody(d) +
     (!linked(d)
       ? actions(
           link('Edit day', 'edit/' + id, 'outline'),
@@ -897,6 +1111,7 @@ export function pickExercise(callback, like) {
               .toLowerCase()
               .includes(el.value.toLowerCase());
           });
+          $('#noChoices').hidden = [...dialogList()].some((el) => !el.hidden);
         }, 'input'),
       ) +
       sub(
@@ -910,7 +1125,8 @@ export function pickExercise(callback, like) {
           (e) =>
             '<div>' +
             btn(
-              '<span class="grow">' +
+              movementGlyph(e) +
+                '<span class="grow">' +
                 esc(e.name) +
                 sub(e.primary + ' · ' + e.equipment) +
                 '</span>' +
@@ -921,7 +1137,7 @@ export function pickExercise(callback, like) {
             '</div>',
         )
         .join('') +
-      '</div>' +
+      '</div><p id="noChoices" hidden>No matching movements. Try a shorter name.</p>' +
       link('Manage exercise library', 'library', 'wide'),
   );
   function dialogList() {

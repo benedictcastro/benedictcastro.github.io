@@ -76,6 +76,7 @@ import {
   persist,
   current,
 } from './ui.js';
+import { movementGlyph, badge, toolsBar, tick, rings } from './ui.js';
 import { prescription, pickExercise, itemForm, reorder } from './plan.js';
 let audio, editing;
 A.resetEdit = () => {
@@ -180,7 +181,9 @@ function timerAction(s, action) {
     else t.left = ms;
     if (ms) t.announced = false;
   }
-  update(s);
+  update(s, false);
+  toolsBar(s);
+  tick();
 }
 function startRest(s, r, x) {
   if (x.restSec && live(s)) {
@@ -194,22 +197,37 @@ function startRest(s, r, x) {
     };
   }
 }
-A.toolbar = (s) =>
-  s.rest
-    ? '<div class="rest"><div class="between"><b>Rest' +
-      (s.rest.left !== null ? ' · paused' : '') +
-      '</b><b data-rest></b></div>' +
-      actions(
-        ...['-15', '+15', s.rest.left === null ? 'Pause' : 'Resume', 'Restart', 'Skip'].map((t) =>
-          btn(t, () => timerAction(s, t)),
-        ),
-      ) +
+A.toolbar = (s) => {
+  if (!s.rest)
+    return (
+      '<div class="tools frost">' +
+      link(icon('down') + 'Today', 'today') +
+      btn(icon('plus') + 'Exercise', () => add(s), 'primary') +
+      btn(icon('list') + 'Details', () => readiness(s)) +
       '</div>'
-    : '<div class="actions">' +
-      link(icon('back') + 'Today', 'today') +
-      btn(icon('plus') + 'Exercise', () => add(s)) +
-      btn('Details', () => readiness(s)) +
-      '</div>';
+    );
+  const t = s.rest,
+    waiting = t.left !== null;
+  return (
+    '<div class="rest"><div class="between"><span>' +
+    icon('timer') +
+    (waiting ? ' Paused' : ' Rest') +
+    '</span><b data-rest></b>' +
+    ib('History', 'Restart', () => timerAction(s, 'Restart')) +
+    '</div><progress data-rest-meter aria-label="Rest remaining" max="' +
+    t.seconds * 1000 +
+    '" value="' +
+    remaining(t) +
+    '"></progress><div class="tools">' +
+    btn('−15', () => timerAction(s, '-15'), '', '-15') +
+    btn('+15', () => timerAction(s, '+15')) +
+    btn(icon(waiting ? 'play' : 'pause') + (waiting ? 'Resume' : 'Pause'), () =>
+      timerAction(s, waiting ? 'Resume' : 'Pause'),
+    ) +
+    btn('Skip', () => timerAction(s, 'Skip')) +
+    '</div></div>'
+  );
+};
 function timer(s, r, action) {
   const t = s.timer,
     n = Date.now();
@@ -249,7 +267,27 @@ function removeTimers(s, x) {
   if (x.sets.some((r) => r.id === s.rest?.id)) s.rest = null;
   if (x.sets.some((r) => r.id === s.timer?.id)) s.timer = null;
 }
-function toggle(s, x, r) {
+function liveStatus(s) {
+  const rows = allRows(s),
+    count = rows.filter((r) => r.done).length,
+    ex = s.exercises.filter((x) => x.sets.length && x.sets.every((r) => r.done)).length;
+  return (
+    '<div class="sessionStats">' +
+    [
+      ['gym', ex + ' / ' + s.exercises.length, 'Exercises'],
+      ['layers', count + ' / ' + rows.length, 'Sets'],
+      ['volume', number(stats([s]).volume), 'kg·reps'],
+    ]
+      .map(([n, v, k]) => '<div>' + icon(n) + '<span><b>' + v + '</b>' + sub(k) + '</span></div>')
+      .join('') +
+    '</div><progress aria-label="Checked sets" value="' +
+    count +
+    '" max="' +
+    Math.max(rows.length, 1) +
+    '"></progress>'
+  );
+}
+function toggle(s, x, r, el, name) {
   if (r.done) detach(s, r);
   else {
     assert(!s.pausedAt, 'Resume the workout first.');
@@ -261,7 +299,19 @@ function toggle(s, x, r) {
     r.completedAt = Date.now();
     startRest(s, r, x);
   }
-  update(s);
+  update(s, false);
+  const set = el.closest('.set');
+  set.classList.toggle('done', r.done);
+  set.querySelectorAll('input').forEach((input) => (input.readOnly = r.done));
+  el.classList.toggle('checked', r.done);
+  el.setAttribute('aria-label', (r.done ? 'Undo ' : 'Complete ') + name);
+  const timerButton = set.nextElementSibling;
+  if (timerButton?.matches('.interval')) timerButton.hidden = r.done;
+  $('#sessionStats').innerHTML = liveStatus(s);
+  if (live(s)) {
+    toolsBar(s);
+    tick();
+  }
   toast(r.done ? 'Set completed' : 'Set unchecked');
 }
 function setOptions(s, x, r, i) {
@@ -403,19 +453,25 @@ function setLine(s, x, r, i, prior) {
   return (
     '<div class="set ' +
     (kg ? '' : 'short') +
+    (r.done ? ' done' : '') +
     '">' +
-    btn(i + 1, options, 'soft', name + ' options') +
+    btn(
+      r.type === 'working' ? i + 1 : esc(r.type === 'warm-up' ? 'W' : r.type === 'drop' ? 'D' : 'F'),
+      options,
+      'setIndex',
+      name + ' options',
+    ) +
     c +
     (kg ? input('kg') : '') +
     input(timed(x) ? 'sec' : 'reps', unit === 'min' ? 60 : 1) +
     btn(
       icon('check'),
-      () => toggle(s, x, r),
+      (el) => toggle(s, x, r, el, name),
       'check ' + (r.done ? 'checked' : ''),
       (r.done ? 'Undo ' : 'Complete ') + name,
     ) +
     '</div>' +
-    (timed(x) && live(s) && !r.done
+    (timed(x) && live(s)
       ? t
         ? '<div class="between"><b data-counted></b>' +
           btn(t.since ? 'Pause' : 'Resume', () => {
@@ -425,26 +481,25 @@ function setLine(s, x, r, i, prior) {
           btn('Finish timer', () => timer(s, r, 'Finish timer'), 'primary') +
           ib('close', 'Cancel timer', () => timer(s, r, 'Cancel')) +
           '</div>'
-        : btn(
+        : '<div class="interval" ' +
+          (r.done ? 'hidden' : '') +
+          '>' +
+          btn(
             icon('timer') + 'Start timer',
             () => {
               assert(!s.timer && !s.pausedAt, 'Resume workout or finish the other timer first.');
               timer(s, r, 'Start');
             },
             'outline wide',
-          )
+          ) +
+          '</div>'
       : '') +
     (extra(r) || r.right !== null
       ? sub([extra(r), r.right !== null ? 'Right ' + r.right : ''].filter(Boolean).join(' · '))
       : '') +
-    (strength(x) || x.perSide || x.modality === 'cardio'
+    (x.perSide || x.modality === 'cardio'
       ? btn(
-          (strength(x) ? 'RIR ' + (r.rir ?? '–') + ' · ' : '') +
-            (x.perSide ? 'Right side · ' : '') +
-            (x.modality === 'cardio' ? 'Distance · ' : '') +
-            'Set ' +
-            (i + 1) +
-            ' details',
+          (x.perSide ? 'Right side' : 'Distance & intensity') + ' · Set ' + (i + 1) + icon('next'),
           options,
           'small',
         )
@@ -597,27 +652,28 @@ function movement(s, x, i, prior) {
   const kg = weighted(x),
     info = guidance(s, x, perf[0]);
   return (
-    '<section class="card log"><div class="between"><h2>' +
+    '<section class="card log"><div class="row logTitle">' +
+    movementGlyph(x) +
+    '<div class="grow"><h2>' +
     esc(x.name) +
     '</h2>' +
+    sub(x.sourceMuscles) +
+    '</div>' +
     ib('More', x.name + ' menu', options) +
     '</div>' +
-    sub(x.sourceMuscles + (kg ? ' · kg ' + x.load + (x.allowZero ? ' · 0 unloaded' : '') : '')) +
     '<div class="tag">' +
     icon('aim') +
     '<span>Target · ' +
-    esc(prescription(x)) +
+    esc(prescription(x).split(' · Rest ')[0]) +
     '</span></div>' +
-    sub(x.notes) +
+    (kg && (x.load === 'per hand' || x.allowZero)
+      ? sub(
+          (x.load === 'per hand' ? 'kg per hand' : 'Total load') +
+            (x.allowZero ? ' · 0 for unloaded' : ''),
+        )
+      : '') +
     (x.perSide
       ? '<p class="small">Per side · enter the left value. Right matches unless edited.</p>'
-      : '') +
-    (perf.length
-      ? link(
-          (kg ? 'Best ' + number(rec.best) + ' kg · ' : '') + 'History' + icon('next'),
-          'exercise/' + x.exerciseId,
-          'small',
-        )
       : '') +
     '<div class="set set-label ' +
     (kg ? '' : 'short') +
@@ -639,26 +695,41 @@ function movement(s, x, i, prior) {
       ),
       btn(icon('timer') + (x.restSec ? clock(x.restSec) : 'Rest off'), options, 'outline'),
     ) +
-    (x.comment ? '<p>' + esc(x.comment) + '</p>' : '') +
-    (strength(x)
-      ? select(
-          'Form',
-          'form',
-          [
-            ['unknown', 'Not checked'],
-            ['good', 'Good throughout'],
-            ['poor', 'Needs work'],
-          ],
-          x.form,
-          bind((el) => {
-            x.form = el.value;
-            update(s);
-          }, 'change'),
-        )
-      : '') +
-    (live(s) && !x.dismissed
-      ? btn(esc(info) + icon('next'), () => suggest(s, x, perf[0]), 'small left wide soft')
-      : '') +
+    details(
+      'Technique, form & progression',
+      sub(x.notes) +
+        '<p>' +
+        esc(lib(x.exerciseId).instructions) +
+        '</p>' +
+        (perf.length
+          ? link(
+              (kg ? 'Best ' + number(rec.best) + ' kg · ' : '') + 'History' + icon('next'),
+              'exercise/' + x.exerciseId,
+              'small',
+            )
+          : '') +
+        (x.comment ? '<p>' + esc(x.comment) + '</p>' : '') +
+        (strength(x)
+          ? select(
+              'Form',
+              'form',
+              [
+                ['unknown', 'Not checked'],
+                ['good', 'Good throughout'],
+                ['poor', 'Needs work'],
+              ],
+              x.form,
+              bind((el) => {
+                x.form = el.value;
+                update(s);
+              }, 'change'),
+            )
+          : '') +
+        (live(s) && !x.dismissed
+          ? btn(esc(info) + icon('next'), () => suggest(s, x, perf[0]), 'small left wide soft')
+          : '') +
+        '',
+    ) +
     '</section>'
   );
 }
@@ -684,17 +755,29 @@ function finish(s) {
       .timeline.filter((t) => t.id === s.id && t.label === 'PR')
       .map((t) => x.name + ' · ' + t.tags.join(' · ')),
   );
+  const last = logs().find((v) => v.id !== s.id && byDate(v, s) < 0 && v.title === s.title);
+  const count = s.exercises.filter((x) => x.sets.length && x.sets.every((r) => r.done)).length;
+  const comparison = last ? line('Working sets on ' + fmt(last.date, 'year'), stats([last]).sets) : '';
   sheet(
     done ? 'Finish workout' : 'Partial workout',
     () =>
+      '<div class="finishIntro">' +
+      badge(done ? 'check' : 'layers') +
       '<h3>' +
       esc(s.title) +
       '</h3>' +
       sub(clock(elapsed(s), true) + ' · ' + fmt(s.date, 'year')) +
+      '<p>' +
+      count +
+      ' / ' +
+      s.exercises.length +
+      ' exercises complete</p></div>' +
       (!done
         ? notice('Some work is incomplete. Only checked sets count. Cancel to keep logging.')
         : '') +
       totals(s) +
+      comparison +
+      section('Logged sets') +
       s.exercises
         .map((x) => line(x.name, x.sets.filter((r) => r.done).length + ' / ' + x.sets.length))
         .join('') +
@@ -734,6 +817,7 @@ function finish(s) {
           const ok = await persist(saved);
           A.saving = false;
           if (ok) {
+            A.justSaved = done ? saved.id : null;
             go('session/' + saved.id);
             toast('Workout saved');
           }
@@ -790,53 +874,41 @@ function logger(id) {
             )),
     );
   return (
-    '<div class="live"><div class="titlebar">' +
+    '<header class="live"><div class="between">' +
     (old
       ? ib('back', 'Cancel changes', () => {
           editing = null;
           go('session/' + id);
         })
-      : link(icon('back'), 'today', 'ico', 'Minimize workout')) +
-    '<h3>' +
+      : link(icon('down'), 'today', 'ico ambient', 'Minimize workout')) +
+    '<div class="grow"><h1>' +
     (old ? 'Edit workout' : 'Active workout') +
-    '</h3>' +
-    ib('More', 'Session options', menu) +
-    '</div><div class="between"><div class="row">' +
+    '</h1><div class="elapsed" ' +
+    (old ? '' : 'data-elapsed') +
+    '>' +
+    clock(elapsed(s), true) +
+    '</div></div>' +
     (old
       ? ''
       : ib(s.pausedAt ? 'play' : 'pause', s.pausedAt ? 'Resume workout' : 'Pause workout', () =>
           pause(s),
         )) +
-    '<div>' +
-    sub(s.pausedAt ? 'Paused' : 'Elapsed') +
-    '<div class="elapsed" ' +
-    (old ? '' : 'data-elapsed') +
-    '>' +
-    clock(elapsed(s), true) +
-    '</div></div></div>' +
-    btn(old ? 'Save' : 'Finish', () => finish(s), 'start') +
-    '</div></div>' +
-    '<h2>' +
+    btn(old ? 'Save' : 'Finish', () => finish(s), 'primary finish') +
+    '</div></header><div class="between workoutName"><div><h2>' +
     esc(s.title) +
     '</h2>' +
-    sub(
-      fmt(s.date, 'year') +
-        ' · ' +
-        rows.filter((r) => r.done).length +
-        ' / ' +
-        rows.length +
-        ' entries checked',
-    ) +
-    '<progress aria-label="Checked sets" value="' +
-    rows.filter((r) => r.done).length +
-    '" max="' +
-    Math.max(rows.length, 1) +
-    '"></progress>' +
-    btn('Readiness & notes' + icon('next'), () => readiness(s), 'small') +
+    sub(fmt(s.date, 'year') + (s.pausedAt ? ' · Paused' : '')) +
+    '</div>' +
+    ib('More', 'Session options', menu) +
+    '</div>' +
+    '<div id="sessionStats">' +
+    liveStatus(s) +
+    '</div>' +
+    btn(icon('pulse') + 'Readiness & notes' + icon('next'), () => readiness(s), 'small') +
     (s.pain
       ? notice('Stop for pain, dizziness or unusual breathlessness and seek medical advice.')
       : '') +
-    sub('Tap a set number for options. Uncheck to edit completed values.') +
+    sub('Tap a set number for RIR, type or notes.') +
     s.exercises.map((x, i) => movement(s, x, i, prior)).join('') +
     btn(icon('plus') + 'Add exercise', () => add(s), 'primary wide') +
     area(

@@ -1,6 +1,6 @@
 // Bump BUILD whenever any shell file changes. Keep the last approved shell
 // across natural worker activation when the last window closes.
-const BUILD = '1.0.0-4';
+const BUILD = '2.0.0-1';
 const scope = self.registration.scope,
   prefix = 'personal-fitness:' + scope + '|';
 const candidate = prefix + BUILD,
@@ -9,6 +9,8 @@ const candidate = prefix + BUILD,
 const paths = [
   'index.html',
   'style.css',
+  'tokens.css',
+  'js/appearance.js',
   'manifest.webmanifest',
   'js/core.js',
   'js/storage.js',
@@ -22,6 +24,8 @@ const paths = [
   'assets/icon-512.png',
   'assets/maskable.png',
   'assets/trail.webp',
+  'assets/strength.webp',
+  'assets/cardio.webp',
   'data/initial-workout-plan.json',
 ];
 const urls = paths.map((p) => new URL(p, scope).href);
@@ -35,7 +39,17 @@ async function setApproved() {
 async function verified(name) {
   if (!name) return false;
   const c = await caches.open(name);
-  return (await Promise.all(urls.map((url) => c.match(url)))).every((r) => r?.ok);
+  // A naturally activated worker may still be serving the approved v1 shell.
+  const files =
+    name === prefix + '1.0.0-4'
+      ? urls.filter(
+          (u) =>
+            !['tokens.css', 'js/appearance.js', 'assets/strength.webp', 'assets/cardio.webp'].some(
+              (p) => u === scope + p,
+            ),
+        )
+      : urls;
+  return (await Promise.all(files.map((url) => c.match(url)))).every((r) => r?.ok);
 }
 self.addEventListener('install', (e) =>
   e.waitUntil(

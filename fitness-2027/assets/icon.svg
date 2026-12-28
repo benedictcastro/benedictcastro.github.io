@@ -1,8 +1,12 @@
-<svg viewBox="0 0 512 512" width="512" height="512" xmlns="http://www.w3.org/2000/svg">
-<path fill="#123b2b" d="M0 0h512v512H0z"/>
-<circle cx="327" cy="149" r="48" fill="#ff9d51"/>
-<path d="M94 312 208 123 283 247 325 193 410 312Z" fill="#bde0bc"/>
-<path d="M176 315h160" stroke="#123b2b" stroke-width="82"/>
-<g stroke="#f5f7f3" stroke-linecap="round" stroke-width="28">
-<path d="M122 320h268M162 271v98M350 271v98M121 296v48M391 296v48"/>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs>
+ <radialGradient id="pool" cx="22%" cy="-12%" r="120%">
+  <stop stop-color="#37ae84"/><stop offset=".52" stop-color="#0a5942"/><stop offset="1" stop-color="#03251e"/>
+ </radialGradient>
+ <linearGradient id="mint" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#fff"/><stop offset=".52" stop-color="#c0ffe0"/><stop offset="1" stop-color="#53e9b0"/></linearGradient>
+</defs>
+<path fill="url(#pool)" d="M0 0h512v512H0z"/>
+<g transform="rotate(-35 256 256)" fill="none" stroke="url(#mint)" stroke-linecap="round">
+ <path stroke-width="31" d="M80 236v40m44-78v116m49-151v186m166-186v186m49-151v116m44-78v40M177 256h44l25-40 24 80 23-40h43"/>
+</g>
+</svg>

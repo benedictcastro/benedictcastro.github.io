@@ -73,6 +73,7 @@ export function validate(file) {
   new Intl.DateTimeFormat('en', { timeZone: c.zone });
   flag(c.hand);
   flag(c.motion);
+  if (c.opaque !== undefined) flag(c.opaque);
   flag(c.sound);
   num(c.rest, [0, 86400, true]);
   check(['system', 'light', 'dark'].includes(c.theme) && ['short', 'long'].includes(c.dateStyle));

@@ -1,4 +1,4 @@
-export const version = '1.0.0',
+export const version = '2.0.0',
   schema = 2;
 export const uid = () => crypto.randomUUID(),
   clone = (x) => structuredClone(x);

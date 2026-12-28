@@ -2,6 +2,8 @@ import { version, clone, byDate, number } from './core.js';
 import * as store from './storage.js';
 import {
   A,
+  badge,
+  dirtySheet,
   $,
   btn,
   icon,
@@ -283,16 +285,21 @@ function backupPage() {
   );
 }
 const menu = (name, route, iconName) =>
-  link(icon(iconName) + '<span class="grow">' + esc(name) + '</span>' + icon('next'), route);
+  link(badge(iconName) + '<span class="grow">' + esc(name) + '</span>' + icon('next'), route);
 function more() {
   return (
     title('More') +
+    '<div class="identity"><img width="56" height="56" alt="" src="./assets/apple.png"><div><h2>Personal Fitness</h2>' +
+    sub('2027 · Your training space') +
+    '</div></div>' +
+    section('Training') +
     list(
       menu('Exercise library', 'library', 'gym') +
         menu('Programs & routines', 'programs', 'Plan') +
-        menu('Body log', 'metrics', 'pulse'),
+        menu('Body log', 'metrics', 'scale'),
     ) +
-    list(menu('Settings', 'settings', 'settings') + menu('Data & backup', 'backup', 'History')) +
+    section('Preferences & data') +
+    list(menu('Settings', 'settings', 'settings') + menu('Data & backup', 'backup', 'save')) +
     A.reminder() +
     section('On this device') +
     card(
@@ -335,8 +342,20 @@ function settings() {
   return (
     title('Settings', '', 'more') +
     form(
-      select('Appearance', 'theme', ['system', 'light', 'dark'], config().theme) +
+      section('Display') +
+        select(
+          'Appearance',
+          'theme',
+          [
+            ['system', 'System'],
+            ['light', 'Light'],
+            ['dark', 'Dark'],
+          ],
+          config().theme,
+        ) +
+        check('Reduce transparency', 'opaque', config().opaque) +
         check('Reduce motion', 'motion', config().motion) +
+        section('Calendar') +
         select('Local calendar time zone', 'zone', zones, config().zone) +
         select(
           'Date display',
@@ -361,6 +380,7 @@ function settings() {
           zone: v.zone,
           dateStyle: v.dateStyle,
           motion: !!v.motion,
+          opaque: !!v.opaque,
           hand: !!v.hand,
           rest: +v.rest,
           sound: !!v.sound,
@@ -469,6 +489,7 @@ async function setup() {
 }
 A.afterRender = info;
 async function init() {
+  document.querySelector('.skeleton').dataset.opening = 'true';
   try {
     const data = await store.connect(() =>
       warn(Error('Another tab changed Fitness. Reload before editing.')),
@@ -486,6 +507,11 @@ async function init() {
   render(true);
   let date = now();
   addEventListener('hashchange', () => {
+    if (dirtySheet()) {
+      history.replaceState(null, '', '#' + A.route);
+      $('dialog').dispatchEvent(new Event('cancel', { cancelable: true }));
+      return;
+    }
     render(true);
     info();
     if (current() === 'more') {
@@ -508,10 +534,32 @@ async function init() {
   });
   matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change', theme);
   setInterval(tick, 500);
+  const viewport = window.visualViewport;
+  const size = () => {
+    const editing = document.activeElement?.matches('input,textarea,select');
+    const keyboard = editing && viewport.scale === 1 && innerHeight - viewport.height > 100;
+    document.body.classList.toggle('typing', !!keyboard);
+    const sheet = $('dialog');
+    sheet.style.maxHeight = keyboard ? Math.max(160, viewport.height - 12) + 'px' : '';
+    sheet.style.bottom = keyboard
+      ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop) + 'px'
+      : '';
+  };
+  if (viewport) {
+    viewport.addEventListener('resize', size);
+    viewport.addEventListener('scroll', size);
+    document.addEventListener('focusout', () => requestAnimationFrame(size));
+  }
   document.addEventListener('focusin', (e) => {
     if (e.target.matches('input,textarea'))
       setTimeout(() => {
-        if (e.target === document.activeElement) e.target.scrollIntoView({ block: 'center' });
+        if (e.target !== document.activeElement) return;
+        const r = e.target.getBoundingClientRect();
+        if (
+          r.top < ($('.live')?.offsetHeight || 64) ||
+          r.bottom > (viewport?.height || innerHeight) - 120
+        )
+          e.target.scrollIntoView({ block: 'center' });
       }, 340);
   });
   storageInfo();
