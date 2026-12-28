@@ -1,0 +1,823 @@
+import {
+  uid,
+  clone,
+  shift,
+  byDate,
+  stats,
+  adherence,
+  number,
+  clock,
+  identity,
+  performances,
+  records,
+  weighted,
+  strength,
+  timed,
+  metrics,
+  modes,
+  monday,
+  sum,
+  key,
+  eligible,
+  blank,
+} from './core.js';
+import {
+  A,
+  $,
+  btn,
+  ib,
+  icon,
+  link,
+  title,
+  section,
+  card,
+  list,
+  sub,
+  notice,
+  metric,
+  line,
+  details,
+  actions,
+  grid,
+  field,
+  num,
+  area,
+  check,
+  select,
+  form,
+  sheet,
+  close,
+  confirmAction,
+  toast,
+  assert,
+  esc,
+  bind,
+  render,
+  go,
+  commit,
+  config,
+  db,
+  program,
+  draft,
+  logs,
+  lib,
+  linked,
+  fmt,
+  now,
+  monthGrid,
+} from './ui.js';
+import { prescription } from './plan.js';
+import { actual, extra, totals } from './logger.js';
+const matches = (v, from, to) => (!from || v.date >= from) && (!to || v.date <= to);
+let filters = {},
+  limit = 20,
+  calendar = '';
+const shortStats = (s) => {
+  const a = stats([s]);
+  return (
+    a.sets + ' working sets · ' + number(a.cardio) + ' min cardio · ' + number(a.volume) + ' kg·reps'
+  );
+};
+function historyView() {
+  const all = logs(),
+    f = filters;
+  if (!all.length)
+    return (
+      title('History') +
+      notice('Your first saved workout will appear here.') +
+      link('View plan', 'plan', 'primary wide') +
+      btn('Start empty workout', () => A.start(), 'outline wide')
+    );
+  const shown = all.filter(
+    (s) =>
+      matches(s, f.from, f.to) &&
+      (!f.state || s.status === f.state) &&
+      [s.title, ...s.exercises.map((x) => x.name)]
+        .join(' ')
+        .toLowerCase()
+        .includes(f.q?.toLowerCase() || ''),
+  );
+  return (
+    title(
+      'History',
+      ib('Today', 'Toggle calendar', () => {
+        calendar = calendar ? '' : all[0].date;
+        render();
+      }),
+    ) +
+    (calendar
+      ? monthGrid(
+          calendar,
+          (d) => {
+            const count = all.filter((s) => s.date === d).length;
+            return [count || '', count + ' sessions'];
+          },
+          (d) => {
+            calendar = d;
+            filters = { from: d, to: d };
+            render();
+          },
+          (d) => {
+            calendar = key(d);
+            render();
+          },
+        ) + sub('Numbers below dates show saved sessions.')
+      : '') +
+    details(
+      'Search & filter',
+      form(
+        field('Workout or exercise', 'q', f.q, 'search') +
+          grid(field('From', 'from', f.from, 'date'), field('Through', 'to', f.to, 'date')) +
+          select('Status', 'state', [['', 'All'], 'completed', 'partial'], f.state),
+        'Apply filters',
+        (v) => {
+          filters = v;
+          limit = 20;
+          render();
+        },
+      ),
+      !!Object.keys(f).length,
+    ) +
+    section(
+      shown.length + ' sessions',
+      btn('Clear filters', () => {
+        filters = {};
+        calendar = '';
+        render();
+      }),
+    ) +
+    shown
+      .slice(0, limit)
+      .map((s) =>
+        card(
+          link(
+            '<div class="grow"><h3>' +
+              esc(s.title) +
+              '</h3>' +
+              sub(fmt(s.date, 'year') + ' · ' + s.status + ' · ' + clock(s.duration, true)) +
+              '<p class="small">' +
+              esc(shortStats(s)) +
+              '</p></div>' +
+              icon('next'),
+            'session/' + s.id,
+            'left wide',
+          ),
+        ),
+      )
+      .join('') +
+    (shown.length > limit
+      ? btn(
+          'Show more',
+          () => {
+            limit += 20;
+            render();
+          },
+          'wide outline',
+        )
+      : '')
+  );
+}
+function sessionView(id) {
+  const s = logs().find((t) => t.id === id);
+  if (!s) return;
+  const copy = () => {
+    const d = {
+      ...blank(now()),
+      title: s.title,
+      type: s.snapshot.type,
+      exercises: s.exercises
+        .filter((x) => x.sets.length)
+        .map((x) => {
+          const { sets, form, comment, sourceId, equipment, load, allowZero, primary, dismissed, ...p } =
+            x;
+          return {
+            ...p,
+            id: uid(),
+            setCount: sets.length,
+            plannedCardioMinutes:
+              x.modality === 'cardio' ? (sets.length * x.targetDurationMinSec) / 60 : 0,
+          };
+        }),
+    };
+    d.plannedCardioMinutes = sum(d.exercises, (x) => x.plannedCardioMinutes);
+    return A.start(d);
+  };
+  return (
+    title('Session', link('Edit', 'revise/' + id), 'history') +
+    '<h2>' +
+    esc(s.title) +
+    '</h2>' +
+    sub(fmt(s.date, 'full') + ' · ' + s.status + ' · ' + clock(s.duration, true)) +
+    sub(s.dayId ? 'Linked to ' + fmt(s.snapshot.date, 'year') : 'Unplanned') +
+    totals(s) +
+    (s.notes ? card(esc(s.notes)) : '') +
+    sub(
+      [
+        s.difficulty,
+        s.soreness ? 'Soreness ' + s.soreness : '',
+        s.readiness !== 'unknown' ? s.readiness : '',
+        s.energy ? 'Energy ' + s.energy : '',
+        s.sleep ? 'Sleep ' + s.sleep : '',
+        s.pain ? 'Discomfort' : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    ) +
+    details(
+      'Original plan · ' + s.snapshot.title,
+      s.snapshot.exercises
+        .map((x) => card('<strong>' + esc(x.name) + '</strong>' + sub(prescription(x)) + sub(x.notes)))
+        .join('') || sub('No planned exercises.'),
+    ) +
+    section('Actual results') +
+    s.exercises
+      .map((x) =>
+        card(
+          '<h3>' +
+            esc(x.name) +
+            '</h3>' +
+            sub('Target · ' + prescription(x)) +
+            sub(
+              x.equipment +
+                (weighted(x) ? ' · ' + x.load : '') +
+                (x.form !== 'unknown' ? ' · Form ' + x.form : ''),
+            ) +
+            sub(x.comment) +
+            x.sets
+              .map(
+                (r, i) =>
+                  '<div class="line"><span>Set ' +
+                  (i + 1) +
+                  '</span><span><strong>' +
+                  esc(
+                    r.done ? '✓ ' + actual(x, r) : r.skipped ? 'Skipped · ' + r.skipped : 'Unchecked',
+                  ) +
+                  '</strong>' +
+                  sub(extra(r)) +
+                  '</span></div>',
+              )
+              .join('') +
+            link('Exercise history', 'exercise/' + x.exerciseId),
+        ),
+      )
+      .join('') +
+    btn('Start as new workout', copy, 'primary wide') +
+    link('Back to Today', 'today', 'wide') +
+    btn(
+      'Delete workout',
+      () =>
+        confirmAction(
+          'Delete workout?',
+          'This removes its sets, recalculates records and releases the scheduled date.',
+          () => {
+            db().sessions = db().sessions.filter((t) => t !== s);
+            return commit('Deleted', 'history');
+          },
+          'Delete workout',
+        ),
+      'danger wide',
+    )
+  );
+}
+function chart(label, points) {
+  if (!points.length) return sub('No logged values in this period.');
+  const visible = points.slice(-80),
+    max = Math.max(1, ...visible.map((p) => p[1]));
+  const coords = visible.map(([, v], i) => [
+    visible.length === 1 ? 155 : 6 + (i * 298) / (visible.length - 1),
+    111 - (v / max) * 99,
+  ]);
+  return card(
+    '<h3>' +
+      esc(label) +
+      '</h3>' +
+      sub('Latest ' + number(visible.at(-1)[1]) + ' · ' + visible[0][0] + ' to ' + visible.at(-1)[0]) +
+      '<svg class="chart" role="img" aria-label="' +
+      esc(label + ' from zero to ' + number(max) + '. Values below.') +
+      '" viewBox="0 0 310 120"><path d="M5 12H305 M5 61H305 M5 111H305" stroke="currentColor" opacity=".24"/><polyline fill="none" stroke="currentColor" stroke-width="2.5" points="' +
+      coords.map((p) => p.join(',')).join(' ') +
+      '"/>' +
+      coords
+        .map(([x, y]) => '<circle cx="' + x + '" cy="' + y + '" r="3" fill="currentColor"/>')
+        .join('') +
+      '</svg>' +
+      details(
+        'View data · ' + visible.length + (points.length > 80 ? ' most recent' : ''),
+        '<table><thead><tr><th>Date</th><th>' +
+          esc(label) +
+          '</th></tr></thead><tbody>' +
+          visible
+            .map(([d, v]) => '<tr><td>' + esc(d) + '</td><td>' + number(v) + '</td></tr>')
+            .join('') +
+          '</tbody></table>',
+      ),
+  );
+}
+let period = 'All',
+  custom = {},
+  focus = '';
+const grouped = (list, get) => {
+  const groups = new Map();
+  for (const v of list) {
+    const k = get(v);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(v);
+  }
+  return groups;
+};
+function progress() {
+  const choices = { '7d': 7, '30d': 30, '12wk': 84, '1y': 365, All: null, Custom: null };
+  const [from, to] =
+    period === 'Custom'
+      ? [custom.from, custom.to]
+      : choices[period]
+        ? [shift(now(), 1 - choices[period]), now()]
+        : ['', ''];
+  const sessions = logs().filter((s) => matches(s, from, to)),
+    actual = stats(sessions);
+  const p = program(),
+    ds = p.days.filter((d) => matches(d, from, to)),
+    ad = adherence(ds, db().sessions);
+  const weekly = [...grouped([...sessions].reverse(), (s) => monday(s.date))].map(([k, vs]) => [
+    k,
+    stats(vs),
+  ]);
+  const groups = grouped(
+    sessions.flatMap((s) => s.exercises.filter((x) => x.sets.some((r) => eligible(x, r)))),
+    identity,
+  );
+  const xs = [...groups.values()].map((g) => g[0]).sort((a, b) => a.name.localeCompare(b.name));
+  const x = xs.find((x) => identity(x) === focus) || xs[0];
+  return (
+    title('Progress', link('Body log', 'metrics')) +
+    '<div class="tabs">' +
+    Object.keys(choices)
+      .map((k) =>
+        btn(
+          k,
+          () => {
+            period = k;
+            render();
+          },
+          k === period ? 'selected' : '',
+        ),
+      )
+      .join('') +
+    '</div>' +
+    (period === 'Custom'
+      ? form(
+          grid(
+            field('From', 'from', from, 'date', 'required'),
+            field('Through', 'to', to, 'date', 'required'),
+          ),
+          'Apply dates',
+          (v) => {
+            assert(v.from <= v.to, 'Check date order.');
+            custom = v;
+            render();
+          },
+        )
+      : '') +
+    sub(from ? fmt(from, 'year') + ' – ' + fmt(to, 'year') : 'All dates') +
+    section('Scheduled progress') +
+    '<h2>' +
+    ad.done +
+    ' / ' +
+    ad.target +
+    ' sessions</h2><progress aria-label="Scheduled completions" value="' +
+    ad.done +
+    '" max="' +
+    Math.max(1, ad.target) +
+    '"></progress>' +
+    sub(
+      ad.partial +
+        ' partial · ' +
+        ad.skipped +
+        ' skipped · ' +
+        number(sum(ds, (d) => d.plannedCardioMinutes)) +
+        ' min planned cardio',
+    ) +
+    details(
+      'By phase',
+      list(
+        [...grouped(ds, (d) => d.phase)]
+          .map(([name, group]) => {
+            const a = adherence(group, db().sessions);
+            return line(name, a.done + ' / ' + a.target);
+          })
+          .join(''),
+      ),
+    ) +
+    section('Logged · all programs') +
+    metric([
+      ['Completed sessions', sessions.filter((s) => s.status === 'completed').length],
+      ['Partial sessions', sessions.filter((s) => s.status === 'partial').length],
+      ['Working sets', actual.sets],
+      ['Actual cardio min', number(actual.cardio)],
+      ['External kg·reps', number(actual.volume)],
+      ['Training time', clock(actual.time, true)],
+    ]) +
+    (!sessions.length
+      ? notice('Save a workout to see trends here.') + link('View plan', 'plan', 'primary wide')
+      : section('Exercise trends') +
+        (x
+          ? select(
+              'Movement & equipment',
+              'identity',
+              xs.map((t) => [
+                identity(t),
+                t.name + ' · ' + t.equipment + (t.load === 'none' ? '' : ' · ' + t.load),
+              ]),
+              identity(x),
+              bind((el) => {
+                focus = el.value;
+                render();
+              }, 'change'),
+            ) +
+            analysis(sessions, x, false) +
+            link('All-time exercise history', 'exercise/' + x.exerciseId, 'outline wide')
+          : '') +
+        section('Direct working sets') +
+        list(
+          Object.entries(actual.muscles)
+            .sort((a, b) => b[1] - a[1])
+            .map(([name, v]) => line(name, v))
+            .join('') || sub('No resistance sets.'),
+        ) +
+        sub(
+          'One primary muscle per resistance set, including bodyweight core. Excludes warm-ups, holds, mobility and cardio.',
+        ) +
+        section('Training weeks') +
+        sub('Weeks start Monday. Only weeks with logs appear.') +
+        chart(
+          'External volume · kg·reps',
+          weekly.map(([k, a]) => [k, a.volume]),
+        ) +
+        chart(
+          'Cardio · min',
+          weekly.map(([k, a]) => [k, a.cardio]),
+        ) +
+        details(
+          'Weekly sets by muscle',
+          weekly
+            .map(([k, a]) =>
+              card(
+                '<b>' +
+                  fmt(k, 'year') +
+                  '</b>' +
+                  Object.entries(a.muscles)
+                    .map(([n, v]) => line(n, v))
+                    .join(''),
+              ),
+            )
+            .join(''),
+        )) +
+    details(
+      'Counting rules',
+      '<p>Schedule uses planned dates. Logs use actual dates and include checked work in partial sessions. Volume counts external kg × reps only. Per-hand loads count both weights for bilateral work. For unilateral work we add left and right reps, using a single side’s load. Machine settings are equipment-specific.</p>',
+    )
+  );
+}
+function analysis(sessions, x, full) {
+  const ps = performances(sessions, x),
+    r = records(ps);
+  if (!ps.length) return '';
+  const points = ps
+    .map(({ s, sets }) => [
+      s.date,
+      Math.max(...sets.map((v) => (weighted(x) ? v.kg : timed(x) ? v.sec : v.reps))),
+    ])
+    .reverse();
+  return (
+    chart(
+      weighted(x)
+        ? 'Heaviest set · kg'
+        : timed(x)
+          ? 'Longest interval · sec'
+          : 'Highest reps' + (x.perSide ? ' · left' : ''),
+      points,
+    ) +
+    (weighted(x)
+      ? metric([
+          ['Heaviest kg', number(r.best)],
+          ['Best set kg·reps', number(r.top)],
+          ['Session kg·reps', number(r.sessionBest)],
+          ['Max reps at top load', r.loads.get(r.best)],
+        ]) +
+        details(
+          'Max reps by load',
+          list([...r.loads].map(([kg, n]) => line(number(kg) + ' kg', n + ' reps')).join('')),
+        )
+      : '') +
+    (strength(x)
+      ? details(
+          'Records & baseline',
+          r.timeline
+            .map(
+              (t) =>
+                '<p><b>' +
+                fmt(t.date, 'year') +
+                ' · ' +
+                t.label +
+                '</b>' +
+                sub(t.tags.join(' · ')) +
+                '</p>',
+            )
+            .join(''),
+        )
+      : '') +
+    list(
+      ps
+        .slice(0, full ? undefined : 2)
+        .map(({ s, x, sets }, i) =>
+          link(
+            '<span class="grow"><b>' +
+              (i === 0 ? 'Latest · ' : i === 1 ? 'Previous · ' : '') +
+              fmt(s.date, 'year') +
+              '</b>' +
+              sub(sets.map((r) => actual(x, r)).join(', ')) +
+              '</span>' +
+              icon('next'),
+            'session/' + s.id,
+          ),
+        )
+        .join(''),
+    )
+  );
+}
+let search = {};
+const unique = (xs, k) => [...new Set(xs.map((x) => x[k]))].sort();
+function library() {
+  const es = db()
+    .exercises.slice()
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const result = es.filter(
+    (x) =>
+      ['equipment', 'primary', 'modality'].every((k) => !search[k] || search[k] === x[k]) &&
+      [x.name, x.aliases, x.sourceMuscles, x.equipment, x.primary]
+        .join(' ')
+        .toLowerCase()
+        .includes(search.q?.toLowerCase() || ''),
+  );
+  const group = (items) =>
+    list(
+      items
+        .map((e) =>
+          link(
+            '<span class="grow"><strong>' +
+              esc(e.name) +
+              '</strong>' +
+              sub(e.primary + ' · ' + e.equipment) +
+              '</span>' +
+              icon('next'),
+            'exercise/' + e.id,
+          ),
+        )
+        .join(''),
+    );
+  return (
+    title(
+      'Exercises',
+      ib('plus', 'New exercise', () => exerciseForm()),
+      'more',
+    ) +
+    form(
+      field('Search movements, muscles or aliases', 'q', search.q, 'search') +
+        details(
+          'Filter library',
+          ['equipment', 'primary', 'modality']
+            .map((k, i) =>
+              select(
+                ['Equipment', 'Primary muscle', 'Tracking type'][i],
+                k,
+                [['', 'All'], ...unique(es, k)],
+                search[k],
+              ),
+            )
+            .join(''),
+        ),
+      'Search',
+      (v) => {
+        search = v;
+        render();
+      },
+    ) +
+    section(
+      result.length + ' results',
+      btn('Clear', () => {
+        search = {};
+        render();
+      }),
+    ) +
+    group(result.filter((e) => !e.archived)) +
+    details('Archived', group(result.filter((e) => e.archived))) +
+    btn('Create exercise', () => exerciseForm(), 'outline wide')
+  );
+}
+function exerciseForm(e) {
+  sheet(e ? 'Edit exercise' : 'New exercise', () =>
+    form(
+      field('Name', 'name', e?.name, 'text', 'required') +
+        field('Aliases', 'aliases', e?.aliases) +
+        field('Equipment (use Dumbbells for per-hand)', 'equipment', e?.equipment, 'text', 'required') +
+        (e
+          ? sub('Tracking type · ' + e.modality + ' · create a new exercise for a different type.')
+          : select('Tracking type', 'mode', modes)) +
+        field('Primary muscle', 'primary', e?.primary, 'text', 'required') +
+        field('Supporting muscles', 'secondary', e?.secondary) +
+        area('Technique & safety', 'instructions', e?.instructions) +
+        check('Allow unloaded machine at 0 kg', 'zero', e?.allowZero),
+      'Save exercise',
+      (v) => {
+        assert(
+          v.name.trim() && v.primary.trim() && v.equipment.trim(),
+          'Enter a name, equipment and muscle.',
+        );
+        const next = {
+          id: e?.id || uid(),
+          name: v.name.trim(),
+          aliases: v.aliases,
+          primary: v.primary.trim(),
+          secondary: v.secondary,
+          equipment: v.equipment.trim(),
+          modality: e?.modality || v.mode,
+          archived: e?.archived || false,
+          instructions: v.instructions,
+          sourceMuscles: [v.primary, v.secondary].filter(Boolean).join(', '),
+          allowZero: !!v.zero,
+        };
+        function save() {
+          if (e) Object.assign(e, next);
+          else db().exercises.push(next);
+          return commit('Library saved', 'exercise/' + next.id);
+        }
+        if (db().exercises.some((t) => t !== e && t.name.toLowerCase() === next.name.toLowerCase()))
+          return confirmAction('Similar name', 'An exercise with this name exists. Save anyway?', save);
+        return save();
+      },
+    ),
+  );
+}
+function exerciseView(id) {
+  const e = lib(id);
+  if (!e) return;
+  const ss = logs(),
+    xs = grouped(
+      ss.flatMap((s) =>
+        s.exercises.filter((x) => x.exerciseId === id && x.sets.some((r) => eligible(x, r))),
+      ),
+      identity,
+    );
+  return (
+    title(
+      'Exercise',
+      btn('Edit', () => exerciseForm(e)),
+      'library',
+    ) +
+    '<h2>' +
+    esc(e.name) +
+    '</h2>' +
+    sub(e.aliases) +
+    card(
+      line('Primary', e.primary) +
+        line('Supporting', e.secondary || '—') +
+        line('Equipment', e.equipment) +
+        line('Tracking', e.modality.replaceAll('_', ' ')) +
+        '<p>' +
+        esc(e.instructions) +
+        '</p>',
+    ) +
+    section('All-time history') +
+    ([...xs.values()]
+      .map(
+        ([x]) =>
+          section(
+            [x.equipment, x.load === 'none' ? '' : x.load, x.perSide ? 'per side' : '']
+              .filter(Boolean)
+              .join(' · '),
+          ) + analysis(ss, x, true),
+      )
+      .join('') || notice('No checked working sets yet.')) +
+    btn(
+      e.archived ? 'Restore exercise' : 'Archive exercise',
+      () => {
+        e.archived = !e.archived;
+        return commit('Library updated');
+      },
+      'outline wide',
+    ) +
+    sub(
+      'Existing plans and logs retain their original names. Archived movements are hidden from new selections.',
+    )
+  );
+}
+let measure = metrics[0];
+function metricForm(m) {
+  const notes = measure === metrics.at(-1);
+  sheet(
+    measure,
+    () =>
+      form(
+        field('Date', 'date', m?.date || now(), 'date', 'required') +
+          (notes
+            ? ''
+            : num(
+                measure + (measure === metrics[0] ? ' · kg' : ' · cm'),
+                'value',
+                m?.value,
+                0.01,
+                10000,
+                'any',
+                'required',
+              )) +
+          area('Notes', 'notes', m?.notes),
+        'Save measurement',
+        (v) => {
+          assert(!notes || v.notes.trim(), 'Enter a resting note.');
+          const r = {
+            id: m?.id || uid(),
+            type: measure,
+            date: v.date,
+            value: notes ? null : +v.value,
+            notes: v.notes,
+          };
+          if (m) Object.assign(m, r);
+          else db().measurements.push(r);
+          return commit('Saved locally');
+        },
+      ) +
+      (m
+        ? btn(
+            'Delete entry',
+            () =>
+              confirmAction('Delete entry?', 'This action is permanent.', () => {
+                db().measurements = db().measurements.filter((t) => t !== m);
+                return commit('Entry deleted');
+              }),
+            'danger wide',
+          )
+        : ''),
+  );
+}
+function body() {
+  const xs = db()
+      .measurements.filter((m) => m.type === measure)
+      .sort(byDate),
+    recent = xs.filter((m) => matches(m, shift(now(), -6), now()));
+  const unit = measure === metrics[0] ? ' kg' : ' cm';
+  return (
+    title(
+      'Body log',
+      ib('plus', 'New measurement', () => metricForm()),
+      'progress',
+    ) +
+    sub('Optional · stored on this device.') +
+    select(
+      'Measurement',
+      'type',
+      metrics,
+      measure,
+      bind((el) => {
+        measure = el.value;
+        render();
+      }, 'change'),
+    ) +
+    btn('Add entry', () => metricForm(), 'primary wide') +
+    (xs.length && measure !== metrics.at(-1)
+      ? chart(
+          measure + ' ·' + unit,
+          xs.map((m) => [m.date, m.value]),
+        ) +
+        (recent.length
+          ? line('Last 7 days · average', number(sum(recent, (m) => m.value) / recent.length) + unit)
+          : '')
+      : '') +
+    (xs.length
+      ? list(
+          xs
+            .reverse()
+            .map((m) =>
+              btn(
+                '<span class="grow"><b>' +
+                  fmt(m.date, 'year') +
+                  '</b>' +
+                  sub(m.notes) +
+                  '</span>' +
+                  esc(m.value === null ? '' : m.value + unit) +
+                  icon('next'),
+                () => metricForm(m),
+              ),
+            )
+            .join(''),
+        )
+      : notice('No entries for this measurement.'))
+  );
+}
+Object.assign(A.renderers, {
+  history: historyView,
+  session: sessionView,
+  progress,
+  library,
+  exercise: exerciseView,
+  metrics: body,
+});
